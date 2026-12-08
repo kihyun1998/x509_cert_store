@@ -9,6 +9,18 @@ import 'user32.dart';
 
 typedef ConfirmationLook = bool Function();
 
+final List<Function> rootConfirmationBindings = [
+  getCurrentProcessId,
+  getConsoleWindow,
+  getForegroundWindow,
+  getWindowThreadProcessId,
+  findWindowExW,
+  isWindowVisible,
+  getWindow,
+  setWindowLongPtrW,
+  setWindowPos,
+];
+
 Future<X509Result> addWhileWatching(
   Future<X509Result> Function() add,
   ConfirmationLook? Function() startWatch, {
@@ -38,7 +50,7 @@ Future<X509Result> addWhileWatching(
 }
 
 ConfirmationLook? startRootConfirmationWatch({int? console}) {
-  user32Bindings.length;
+  rootConfirmationBindings.length;
   final process = getCurrentProcessId();
   final owner = _ownerWindow(process, console ?? getConsoleWindow());
   if (owner == 0) return null;

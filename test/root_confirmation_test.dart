@@ -155,27 +155,6 @@ void main() {
       expect(startRootConfirmationWatch(), isNull);
     });
 
-    test('a user32 symbol that fails to resolve leaves the result unchanged',
-        () async {
-      final declined = X509Failure(code: X509ErrorCode.canceled, msg: 'no');
-      var added = 0;
-      final result = await addWhileWatching(
-        () async {
-          added++;
-          return declined;
-        },
-        () {
-          DynamicLibrary.open('user32.dll')
-              .lookupFunction<Int32 Function(IntPtr), int Function(int)>(
-                  'SetWindowPosNotAFunction');
-          return startRootConfirmationWatch();
-        },
-      );
-
-      expect(result, same(declined));
-      expect(added, 1);
-    });
-
     test('the console window is never the owner', () {
       final windows = _Windows();
       try {

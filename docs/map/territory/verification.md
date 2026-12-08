@@ -19,8 +19,8 @@ From the source and ADR-0002:
   split.
 - `test/windows_ffi_symbols_test.dart` and `test/macos_ffi_symbols_test.dart`
   (`@TestOn`) resolve every binding. Windows iterates `windowsBindings` and
-  `user32Bindings` (see [windows-store](windows-store.md)), checks that no
-  user32 binding is in `windowsBindings`, and calls `GetLastError`; macOS
+  `rootConfirmationBindings` (see [windows-store](windows-store.md)), checks
+  that no watch binding is in `windowsBindings`, and calls `GetLastError`; macOS
   lists its
   bindings by hand. A missing symbol is otherwise a runtime failure on a
   user's machine. The Windows test was seen failing on CI with a misspelled
@@ -41,8 +41,6 @@ From the source and ADR-0002:
     check removed from either owner rule it fails locally, where the
     foreground window is another process's, but would not catch that on a
     runner with no foreground window.
-  - A real failed user32 lookup thrown at the watch's start leaves the
-    addition's result as it was.
   - It creates offscreen, non-activating `Static` windows standing in for
     the app window and `WC_DIALOG` windows standing in for the **Root
     confirmation**, all destroyed in the same synchronous test body, since a
@@ -53,8 +51,12 @@ From the source and ADR-0002:
   Each was seen failing with its guard removed (2026-12-08, local, Windows 11
   10.0.26300): the console exclusion in the top-level-window rule, the
   owned-dialog skip, the `SetWindowLongPtrW` call, the start's `catch`, and
-  a user32 binding put back into `windowsBindings` (the symbol test's
-  overlap check).
+  a watch binding put back into `windowsBindings` (the symbol test's
+  overlap check). With `GetConsoleWindow` misspelled, the last-error test
+  (`a failed wincrypt call reports a non-zero Win32 error`, a real addition
+  to `MY`) still passes; the two watch symbol tests and the four Windows tests in
+  `root_confirmation_test.dart` fail (2026-12-09, local). No test makes the watch's own start fail inside a real addition;
+  that guard is held by the host tests on `addWhileWatching`.
 - The **Root confirmation** itself is checked by hand, since no CI job can
   raise or answer it. On a Windows desktop, in a Flutter app on this package
   with its window in front, add a fresh self-signed certificate to `ROOT`;

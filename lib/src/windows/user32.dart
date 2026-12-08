@@ -35,16 +35,6 @@ final int Function(int, int, int, int, int, int, int) setWindowPos =
         Int32 Function(IntPtr, IntPtr, Int32, Int32, Int32, Int32, Uint32),
         int Function(int, int, int, int, int, int, int)>('SetWindowPos');
 
-final List<Function> user32Bindings = [
-  getForegroundWindow,
-  getWindowThreadProcessId,
-  findWindowExW,
-  isWindowVisible,
-  getWindow,
-  setWindowLongPtrW,
-  setWindowPos,
-];
-
 final Pointer<Utf16> wcDialog = Pointer.fromAddress(0x8002);
 
 const int gwlpHwndParent = -8;

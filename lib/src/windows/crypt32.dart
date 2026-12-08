@@ -67,8 +67,6 @@ final List<Function> windowsBindings = [
   certFreeCertificateContext,
   certCloseStore,
   getLastError,
-  getCurrentProcessId,
-  getConsoleWindow,
 ];
 
 /// Forces every binding in [windowsBindings] to resolve, before any of them is
