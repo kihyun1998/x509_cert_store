@@ -4,7 +4,7 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 
 import '../x509_res_result.dart';
-import 'crypt32.dart' show getCurrentProcessId;
+import 'crypt32.dart' show getConsoleWindow, getCurrentProcessId;
 import 'user32.dart';
 
 typedef ConfirmationLook = bool Function();
@@ -37,9 +37,10 @@ Future<X509Result> addWhileWatching(
   }
 }
 
-ConfirmationLook? startRootConfirmationWatch() {
+ConfirmationLook? startRootConfirmationWatch({int? console}) {
+  user32Bindings.length;
   final process = getCurrentProcessId();
-  final owner = _ownerWindow(process);
+  final owner = _ownerWindow(process, console ?? getConsoleWindow());
   if (owner == 0) return null;
   final present = _dialogsOf(process).toSet();
   return () {
@@ -59,11 +60,16 @@ ConfirmationLook? startRootConfirmationWatch() {
   };
 }
 
-int _ownerWindow(int process) {
+int _ownerWindow(int process, int console) {
   final foreground = getForegroundWindow();
-  if (foreground != 0 && _processOf(foreground) == process) return foreground;
+  if (foreground != 0 &&
+      foreground != console &&
+      _processOf(foreground) == process) {
+    return foreground;
+  }
   for (final window in _topLevelWindows(nullptr)) {
-    if (_processOf(window) == process &&
+    if (window != console &&
+        _processOf(window) == process &&
         isWindowVisible(window) != 0 &&
         getWindow(window, gwOwner) == 0) {
       return window;

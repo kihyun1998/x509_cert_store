@@ -18,8 +18,10 @@ From the source and ADR-0002:
   checks each Windows `CRYPT_E_ASN1_*` value against the input/non-input
   split.
 - `test/windows_ffi_symbols_test.dart` and `test/macos_ffi_symbols_test.dart`
-  (`@TestOn`) resolve every binding. Windows iterates `windowsBindings` (see
-  [windows-store](windows-store.md)) and calls `GetLastError`; macOS lists its
+  (`@TestOn`) resolve every binding. Windows iterates `windowsBindings` and
+  `user32Bindings` (see [windows-store](windows-store.md)), checks that no
+  user32 binding is in `windowsBindings`, and calls `GetLastError`; macOS
+  lists its
   bindings by hand. A missing symbol is otherwise a runtime failure on a
   user's machine. The Windows test was seen failing on CI with a misspelled
   `CertCloseStore` (#36, 2026-10-24).
@@ -33,12 +35,26 @@ From the source and ADR-0002:
   in a look, ends on a look, or has no owner leaves the addition's result or
   error as it was, and the watch starts before the addition and stops when it
   completes. Each of these assertions was seen failing with its guard
-  removed (2026-12-08, local). Its Windows-only test,
-  `a process with no window of its own starts no watch`, calls
-  `startRootConfirmationWatch` in the test process; with the process check
-  removed from either owner rule it fails locally, where the foreground window
-  is another process's, but would not catch that on a runner with no
-  foreground window.
+  removed (2026-12-08, local). Its Windows-only group calls
+  `startRootConfirmationWatch` in the test process:
+  - `a process with no window of its own starts no watch`; with the process
+    check removed from either owner rule it fails locally, where the
+    foreground window is another process's, but would not catch that on a
+    runner with no foreground window.
+  - A real failed user32 lookup thrown at the watch's start leaves the
+    addition's result as it was.
+  - It creates offscreen, non-activating `Static` windows standing in for
+    the app window and `WC_DIALOG` windows standing in for the **Root
+    confirmation**, all destroyed in the same synchronous test body, since a
+    window belongs to the thread that made it. A window passed as the console
+    window is never the owner; a look re-owns a new unowned dialog to the app
+    window; it skips a new dialog that already has an owner, leaving that
+    owner as it was.
+  Each was seen failing with its guard removed (2026-12-08, local, Windows 11
+  10.0.26300): the console exclusion in the top-level-window rule, the
+  owned-dialog skip, the `SetWindowLongPtrW` call, the start's `catch`, and
+  a user32 binding put back into `windowsBindings` (the symbol test's
+  overlap check).
 - The **Root confirmation** itself is checked by hand, since no CI job can
   raise or answer it. On a Windows desktop, in a Flutter app on this package
   with its window in front, add a fresh self-signed certificate to `ROOT`;
@@ -78,3 +94,13 @@ From the source and ADR-0002:
 - [macos-trust](macos-trust.md) is untested.
 - That `WindowsCertStore.addCertificate` watches only for `ROOT` is held by reading alone: in a test process `startRootConfirmationWatch` returns null, so the branch has no observable effect there.
 - The **Root confirmation** manual check above has not been run.
+- The console exclusion in the foreground rule is held by reading alone:
+  with `foreground != console` removed, every test stays green (check-it
+  proving run, 2026-12-08), since the test process cannot become the
+  foreground window.
+- The look tests' assertion that the foreground window is unchanged has not
+  been seen failing: the test process is not in the foreground, so Windows'
+  foreground lock may refuse an activation whatever the look does.
+- That `startRootConfirmationWatch` passes `GetConsoleWindow()` as the
+  excluded window when no `console` is given is held by reading alone; the
+  test passes its stand-in.

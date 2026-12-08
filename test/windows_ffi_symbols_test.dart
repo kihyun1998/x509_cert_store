@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:x509_cert_store/src/windows/crypt32.dart';
+import 'package:x509_cert_store/src/windows/user32.dart';
 import 'package:x509_cert_store/src/windows/windows_cert_store.dart';
 import 'package:x509_cert_store/x509_cert_store.dart';
 
@@ -12,14 +13,25 @@ import 'package:x509_cert_store/x509_cert_store.dart';
 ///
 /// Under the previous C++ plugin a misspelled or missing API was a link
 /// error. With FFI it is a runtime `ArgumentError` on the user's machine, so
-/// the loads are pinned here instead. Reading [windowsBindings] is enough: each
+/// the loads are pinned here instead. Reading [windowsBindings] and
+/// [user32Bindings] is enough: each
 /// entry is a lazily-initialized top-level `final` that opens the library and
 /// performs the lookup on first access.
 void main() {
-  test('crypt32, kernel32 and user32 symbols resolve', () {
+  test('crypt32 and kernel32 symbols resolve', () {
     for (final binding in windowsBindings) {
       expect(binding, isNotNull);
     }
+  });
+
+  test('user32 symbols resolve', () {
+    for (final binding in user32Bindings) {
+      expect(binding, isNotNull);
+    }
+  });
+
+  test('no user32 binding is resolved before a store operation', () {
+    expect(windowsBindings.where(user32Bindings.contains), isEmpty);
   });
 
   test('GetLastError is callable and returns a DWORD', () {

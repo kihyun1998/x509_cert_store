@@ -30,7 +30,11 @@ From the source:
   spawned, it picks the owner: the foreground window if this process owns it,
   else the first visible top-level window of this process with no owner
   (`GetWindow(GW_OWNER)`); with none, as in a console program, it watches
-  nothing. It records the `#32770` top-level windows of this process already
+  nothing. Neither rule takes the console window (`GetConsoleWindow`): a
+  console program's own visible conhost window reports the program's PID to
+  `GetWindowThreadProcessId`, and without the exclusion such a program
+  started the watch (`consolePid` equal to the process id, `watch=true`,
+  check-it finding on #52, 2026-12-08). It records the `#32770` top-level windows of this process already
   there. Every 100 ms while the addition runs, it looks for a visible
   `#32770` window of this process that was not there and has no owner yet;
   on the first one it
@@ -49,15 +53,30 @@ From the source:
   windows whose `GetClassNameW` is `#32770` (10 of 409 top-level windows,
   probe, 2026-12-08, Windows 11 10.0.26300).
 - `SetWindowLongPtrW` is looked up as `SetWindowLongW` on
-  `Abi.windowsIA32`, since winuser.h defines it so outside `_WIN64`. Every
-  user32 binding is in `windowsBindings`, so a symbol that fails to resolve
-  fails every Windows addition, `MY` included, at `ensureBindingsResolved`
-  (seen with `SetWindowPos` misspelled, 2026-12-08).
+  `Abi.windowsIA32`, since winuser.h defines it so outside `_WIN64`. The
+  bindings' C signatures (winuser.h): `HWND GetForegroundWindow(void)`,
+  `DWORD GetWindowThreadProcessId(HWND, LPDWORD)`, `HWND FindWindowExW(HWND,
+  HWND, LPCWSTR, LPCWSTR)`, `BOOL IsWindowVisible(HWND)`, `HWND
+  GetWindow(HWND, UINT)`, `LONG_PTR SetWindowLongPtrW(HWND, int, LONG_PTR)`,
+  `BOOL SetWindowPos(HWND, HWND, int, int, int, int, UINT)`; kernel32's
+  `DWORD GetCurrentProcessId(void)` and `HWND GetConsoleWindow(void)`.
+- The user32 bindings are listed in `user32Bindings`, not in
+  `windowsBindings`. `startRootConfirmationWatch` reads that list first,
+  inside `addWhileWatching`'s guard, so a user32 symbol that fails to resolve
+  ends the watch at its start and the addition goes on as it was. While they
+  sat in `windowsBindings`, one such symbol failed every Windows addition,
+  `MY` included, at `ensureBindingsResolved` (seen with `SetWindowPos`
+  misspelled, 2026-12-08). The worker calls no user32 function, so the
+  last-error rule below does not need them; `getCurrentProcessId` and
+  `getConsoleWindow` are kernel32 and stay in `windowsBindings` with
+  `getLastError`. A new crypt32 or kernel32 binding is added to
+  `windowsBindings`, a new user32 binding to `user32Bindings`; the symbol
+  test resolves both lists on CI.
 - `ensureBindingsResolved` runs before the first real call. The bindings are
   lazy top-level `final`s, and resolving one runs `LoadLibrary` /
   `GetProcAddress`, which succeed and reset the thread-local last error. It
-  reads `windowsBindings`, the one list the Windows symbol test also iterates;
-  a binding left out of it is resolved on first use and can erase the error it
+  reads `windowsBindings`, which the Windows symbol test also iterates; a
+  crypt32 or kernel32 binding left out of it is resolved on first use and can erase the error it
   was meant to report (its doc-comment records the measurement).
 - `getLastError` is read immediately after each failing call.
 - Every handle and allocation is released in the `finally` of
@@ -82,8 +101,8 @@ Input: the DER is copied whole into a native buffer; no size bound.
 ## Code
 - `lib/src/windows/windows_cert_store.dart` — `WindowsCertStore.addCertificate`, `_addCertificateSync`, `failureFromWinError`, `_categoryFromWinError`.
 - `lib/src/windows/root_confirmation.dart` — `addWhileWatching`, `startRootConfirmationWatch`.
-- `lib/src/windows/user32.dart` — `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`, `wcDialog`.
-- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
+- `lib/src/windows/user32.dart` — `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`, `user32Bindings`, `wcDialog`.
+- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `getConsoleWindow`, `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
 
 ## Reference behaviour
 - `wincrypt.h` (10.0.19041.0), the `CertAddCertificateContextToStore` comment block — what each `CERT_STORE_ADD_*` disposition does, including `CRYPT_E_EXISTS` for a not-newer `ADD_NEWER`. Binding.
@@ -96,7 +115,7 @@ Input: the DER is copied whole into a native buffer; no size bound.
 
 ## Blast radius
 - [macos-keychain](macos-keychain.md) — it imitates this platform's disposition outcomes and must categorize the same failures the same way.
-- [verification](verification.md) — `test/windows_ffi_symbols_test.dart` iterates `windowsBindings`, and `test/failure_category_parity_test.dart` calls `failureFromWinError`.
+- [verification](verification.md) — `test/windows_ffi_symbols_test.dart` iterates `windowsBindings` and `user32Bindings`, and `test/failure_category_parity_test.dart` calls `failureFromWinError`.
 - [public-api](public-api.md) — the categories reported here are the documented contract.
 
 ## Known holes / open

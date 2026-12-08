@@ -2,8 +2,6 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 
-import 'user32.dart';
-
 /// Direct FFI bindings to the handful of wincrypt entry points the plugin
 /// needs. All of them take and return opaque handles, so no Win32 struct
 /// layout has to be reproduced in Dart.
@@ -56,14 +54,12 @@ final int Function(Pointer<Void>, int) certCloseStore = _crypt32.lookupFunction<
 final int Function() getLastError =
     _kernel32.lookupFunction<Uint32 Function(), int Function()>('GetLastError');
 
-/// `DWORD GetCurrentProcessId(void)`
 final int Function() getCurrentProcessId = _kernel32
     .lookupFunction<Uint32 Function(), int Function()>('GetCurrentProcessId');
 
-/// Every binding above and every binding in `user32.dart`.
-/// [ensureBindingsResolved] resolves this list before a store operation, and
-/// the Windows symbol test resolves it on CI, so a new binding is added here
-/// and nowhere else.
+final int Function() getConsoleWindow = _kernel32
+    .lookupFunction<IntPtr Function(), int Function()>('GetConsoleWindow');
+
 final List<Function> windowsBindings = [
   certOpenSystemStoreA,
   certCreateCertificateContext,
@@ -72,13 +68,7 @@ final List<Function> windowsBindings = [
   certCloseStore,
   getLastError,
   getCurrentProcessId,
-  getForegroundWindow,
-  getWindowThreadProcessId,
-  findWindowExW,
-  isWindowVisible,
-  getWindow,
-  setWindowLongPtrW,
-  setWindowPos,
+  getConsoleWindow,
 ];
 
 /// Forces every binding in [windowsBindings] to resolve, before any of them is
