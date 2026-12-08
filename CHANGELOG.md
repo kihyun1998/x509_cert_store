@@ -1,3 +1,8 @@
+## Unreleased
+
+### Fixed
+- Windows: the Root confirmation that adding to `X509StoreName.root` raises could open behind the app window while `addCertificate` waited on it. While that addition runs, the package now makes an app window of the process its owner and raises it, so it stays above that window: the foreground window if it is the app's, otherwise a visible unowned top-level window of the app. A program with no window of its own is unaffected, and the result of `addCertificate` is unchanged.
+
 ## 3.0.1
 
 ### Changed

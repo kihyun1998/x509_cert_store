@@ -24,6 +24,10 @@ _Avoid_: Native layer (there is no longer any native code), plugin, platform int
 The portable, cross-platform meaning of a failure, represented by `X509ErrorCode` (an enum, post-2.0.0). Each **Native error code** maps to exactly one category inside the **Platform backend**; the public API exposes only categories, never raw native codes (except as the optional `nativeCode` field on `X509Failure` when the category is `unknown`).
 _Avoid_: Error type, error kind (overloaded in Dart language)
 
+**Root confirmation**:
+The system confirmation window Windows shows before a certificate is added to the current user's `ROOT` **Certificate store**. Declining it ends the addition as `canceled`.
+_Avoid_: Security Warning dialog, trust prompt, modal confirmation
+
 ## Relationships
 
 - A **Certificate store** holds zero or more X.509 certificates

@@ -28,6 +28,24 @@ From the source and ADR-0002:
   `windows-latest` (CI run 40080585761, 2026-10-24). What closes the window
   is the `getLastError()` call inside it: with only its `windowsBindings`
   read removed, the test stays green (run 40066712623).
+- `test/root_confirmation_test.dart` drives `addWhileWatching` with fake
+  additions and watches on every host: a watch that throws at its start or
+  in a look, ends on a look, or has no owner leaves the addition's result or
+  error as it was, and the watch starts before the addition and stops when it
+  completes. Each of these assertions was seen failing with its guard
+  removed (2026-12-08, local). Its Windows-only test,
+  `a process with no window of its own starts no watch`, calls
+  `startRootConfirmationWatch` in the test process; with the process check
+  removed from either owner rule it fails locally, where the foreground window
+  is another process's, but would not catch that on a runner with no
+  foreground window.
+- The **Root confirmation** itself is checked by hand, since no CI job can
+  raise or answer it. On a Windows desktop, in a Flutter app on this package
+  with its window in front, add a fresh self-signed certificate to `ROOT`;
+  the confirmation must end up above the app window, stay above it after the
+  app window is clicked again, and answering No must return `canceled` with
+  nothing left in `certutil -user -store Root`. Record the date and the
+  Windows build here. Not yet run (#52).
 - `test/pem_test.dart` and `test/certificate_fields_test.dart` exercise pure
   Dart on any host, against `test/fixtures/test_certificates.dart`.
 - CI (`.github/workflows/ci.yml`): one job on a bare Dart SDK with no Flutter —
@@ -39,7 +57,7 @@ From the source and ADR-0002:
   execute it.
 
 ## Code
-- `test/x509_cert_store_test.dart`, `test/failure_category_parity_test.dart`, `test/pem_test.dart`, `test/certificate_fields_test.dart`, `test/windows_ffi_symbols_test.dart`, `test/macos_ffi_symbols_test.dart`, `test/fixtures/test_certificates.dart`.
+- `test/x509_cert_store_test.dart`, `test/failure_category_parity_test.dart`, `test/root_confirmation_test.dart`, `test/pem_test.dart`, `test/certificate_fields_test.dart`, `test/windows_ffi_symbols_test.dart`, `test/macos_ffi_symbols_test.dart`, `test/fixtures/test_certificates.dart`.
 - `.github/workflows/ci.yml` — jobs `analyze-and-test`, `windows`, `macos`.
 
 ## Reference behaviour
@@ -58,3 +76,5 @@ From the source and ADR-0002:
 ## Known holes / open
 - No test reaches a certificate store; `example/integration_test/` is run by no CI job (ADR-0002).
 - [macos-trust](macos-trust.md) is untested.
+- That `WindowsCertStore.addCertificate` watches only for `ROOT` is held by reading alone: in a test process `startRootConfirmationWatch` returns null, so the branch has no observable effect there.
+- The **Root confirmation** manual check above has not been run.

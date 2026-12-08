@@ -10,6 +10,7 @@ import '../x509_res_result.dart';
 import '../x509_store_enums.dart'
     show X509AddType, X509ErrorCode, X509StoreName;
 import 'crypt32.dart';
+import 'root_confirmation.dart';
 
 /// Windows backend: adds the certificate through wincrypt over FFI.
 ///
@@ -26,11 +27,13 @@ class WindowsCertStore implements X509CertStoreBackend {
     final name = storeName.getString();
     final disposition = addType.getCode();
 
-    // Adding to ROOT raises a modal system confirmation dialog, and the FFI
-    // call blocks until it is dismissed. Running it on a worker isolate keeps
-    // that off the caller's isolate; dismissing the dialog surfaces as
-    // ERROR_CANCELLED.
-    return Isolate.run(() => _addCertificateSync(name, der, disposition));
+    // Adding to ROOT raises the Root confirmation, and the FFI call blocks
+    // until it is answered. Running it on a worker isolate keeps that off the
+    // caller's isolate; declining it surfaces as ERROR_CANCELLED.
+    Future<X509Result> add() =>
+        Isolate.run(() => _addCertificateSync(name, der, disposition));
+    if (storeName != X509StoreName.root) return add();
+    return addWhileWatching(add, startRootConfirmationWatch);
   }
 }
 

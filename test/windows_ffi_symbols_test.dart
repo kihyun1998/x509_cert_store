@@ -8,7 +8,7 @@ import 'package:x509_cert_store/src/windows/crypt32.dart';
 import 'package:x509_cert_store/src/windows/windows_cert_store.dart';
 import 'package:x509_cert_store/x509_cert_store.dart';
 
-/// Resolves every wincrypt symbol the Windows backend calls.
+/// Resolves every Win32 symbol the Windows backend calls.
 ///
 /// Under the previous C++ plugin a misspelled or missing API was a link
 /// error. With FFI it is a runtime `ArgumentError` on the user's machine, so
@@ -16,7 +16,7 @@ import 'package:x509_cert_store/x509_cert_store.dart';
 /// entry is a lazily-initialized top-level `final` that opens the library and
 /// performs the lookup on first access.
 void main() {
-  test('crypt32 and kernel32 symbols resolve', () {
+  test('crypt32, kernel32 and user32 symbols resolve', () {
     for (final binding in windowsBindings) {
       expect(binding, isNotNull);
     }

@@ -11,8 +11,48 @@ Adding a certificate to a Windows system store through wincrypt over
 From the source:
 - The whole sequence — open store, create context, add, free — runs on a
   worker isolate (`WindowsCertStore.addCertificate`, `Isolate.run`), because
-  adding to `ROOT` raises a modal confirmation that blocks the call; dismissing
-  it surfaces as `ERROR_CANCELLED`.
+  adding to `ROOT` raises the **Root confirmation**, which blocks the call;
+  declining it surfaces as `ERROR_CANCELLED`.
+- The **Root confirmation** is created on that worker's thread, which has no
+  window, so it is an unowned top-level `#32770` window. It can open behind
+  the app window (#52, maintainer's measurement, Windows 11, 2026-12-08). Of
+  three runs, it opened in front in run 1 and stayed above after the app
+  window was activated again; it opened behind in runs 2 and 3.
+  `SetForegroundWindow(dialog)` raised it, but it fell behind the app again
+  on activation (run 2); setting the app window as its owner
+  (`SetWindowLongPtr(GWLP_HWNDPARENT)`) and `SetWindowPos(HWND_TOP)`
+  raised it and it stayed above (run 3). Why run 1 opened in front and runs 2
+  and 3 behind is not explained. A real app's confirmation also sat behind
+  its main window for 14 minutes (#52).
+- So for `ROOT` only, `addCertificate` runs the addition through
+  `addWhileWatching` with `startRootConfirmationWatch` (run 3's mechanism),
+  on the caller's isolate. At the start of the call, before the worker is
+  spawned, it picks the owner: the foreground window if this process owns it,
+  else the first visible top-level window of this process with no owner
+  (`GetWindow(GW_OWNER)`); with none, as in a console program, it watches
+  nothing. It records the `#32770` top-level windows of this process already
+  there. Every 100 ms while the addition runs, it looks for a visible
+  `#32770` window of this process that was not there and has no owner yet;
+  on the first one it
+  sets the owner and raises it with `SetWindowPos(HWND_TOP, SWP_NOSIZE |
+  SWP_NOMOVE)`, then stops. It also stops when the addition completes, and
+  on the first throw from the start or from a look. The result, or the
+  error, is the addition's either way.
+- The no-owner condition keeps two `ROOT` additions running at once from
+  taking the same confirmation: without it, the second watch re-owned the
+  first watch's dialog and stopped, and the second dialog was left alone
+  (probe with offscreen `WC_DIALOG` windows standing in for the
+  confirmation, 2026-12-08; check-it finding on #52).
+- Top-level windows are walked with `FindWindowExW(NULL, after, class,
+  NULL)`; the dialogs with the `WC_DIALOG` atom (`MAKEINTATOM(0x8002)`,
+  winuser.h 10.0.19041.0). On this dev host the atom walk gave exactly the
+  windows whose `GetClassNameW` is `#32770` (10 of 409 top-level windows,
+  probe, 2026-12-08, Windows 11 10.0.26300).
+- `SetWindowLongPtrW` is looked up as `SetWindowLongW` on
+  `Abi.windowsIA32`, since winuser.h defines it so outside `_WIN64`. Every
+  user32 binding is in `windowsBindings`, so a symbol that fails to resolve
+  fails every Windows addition, `MY` included, at `ensureBindingsResolved`
+  (seen with `SetWindowPos` misspelled, 2026-12-08).
 - `ensureBindingsResolved` runs before the first real call. The bindings are
   lazy top-level `final`s, and resolving one runs `LoadLibrary` /
   `GetProcAddress`, which succeed and reset the thread-local last error. It
@@ -41,10 +81,14 @@ Input: the DER is copied whole into a native buffer; no size bound.
 
 ## Code
 - `lib/src/windows/windows_cert_store.dart` — `WindowsCertStore.addCertificate`, `_addCertificateSync`, `failureFromWinError`, `_categoryFromWinError`.
-- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
+- `lib/src/windows/root_confirmation.dart` — `addWhileWatching`, `startRootConfirmationWatch`.
+- `lib/src/windows/user32.dart` — `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`, `wcDialog`.
+- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
 
 ## Reference behaviour
 - `wincrypt.h` (10.0.19041.0), the `CertAddCertificateContextToStore` comment block — what each `CERT_STORE_ADD_*` disposition does, including `CRYPT_E_EXISTS` for a not-newer `ADD_NEWER`. Binding.
+- `SetWindowLongPtrW` (learn.microsoft.com, read 2026-12-08): `GWLP_HWNDPARENT` "Sets a new owner for a top-level window", and "is used to change the owner of a top-level window, not the parent of a child window". "Window Features", *Owned Windows* (same date): "An owned window is always above its owner in the z-order", and "After creating an owned window, an application cannot transfer ownership of the window to another window." No page describes giving an owner to an unowned window another component created on another thread, which is what `startRootConfirmationWatch` does; issue #52's run 3 is the ground for it. Binding.
+- "About Window Classes" (same date) lists `#32770`, "The class for a dialog box", among the system classes "available only for use by the system". Informative.
 
 ## Cross-cutting invariants
 - [wincrypt disposition parity](../invariant/wincrypt-disposition-parity.md)
@@ -56,5 +100,9 @@ Input: the DER is copied whole into a native buffer; no size bound.
 - [public-api](public-api.md) — the categories reported here are the documented contract.
 
 ## Known holes / open
+- Re-owning the **Root confirmation** rests on one measurement (#52, run 3) and on behaviour no Microsoft page describes for this case (above). A later Windows may ignore it; the addition is unaffected either way.
+- Any visible, unowned `#32770` window this process opens while a `ROOT` addition runs is taken for the **Root confirmation**, such as a message box the app shows at the same time with no owner.
+- A Windows that creates the **Root confirmation** with an owner already would have it skipped; the addition is unaffected.
+- No CI job raises the **Root confirmation**; the mechanism is checked by hand (see [verification](verification.md)).
 - What `CertCreateCertificateContext` rejects for reasons beyond structure (content of a field, an algorithm) is unmeasured; a code outside `cryptEAsn1MalformedInput` would still be `unknown` — see [failure category parity](../invariant/failure-category-parity.md).
 - `addNewer` with a same-age or newer incumbent returns `alreadyExist`; macOS returns success. Undecided (maintainer, 2026-10-23) — see [wincrypt disposition parity](../invariant/wincrypt-disposition-parity.md).

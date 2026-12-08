@@ -52,7 +52,7 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --no-example
       # Includes test/windows_ffi_symbols_test.dart, which resolves every
-      # crypt32 and kernel32 entry point. Under the old C++ plugin a bad symbol
+      # crypt32, kernel32 and user32 entry point. Under the old C++ plugin a bad symbol
       # was a link error; with FFI it would otherwise only surface at runtime
       # on a user's machine.
       - name: Dart tests
