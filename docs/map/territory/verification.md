@@ -61,7 +61,15 @@ From the source and ADR-0002:
   the confirmation must end up above the app window, stay above it after the
   app window is clicked again, and answering No must return `canceled` with
   nothing left in `certutil -user -store Root`. Record the date and the
-  Windows build here. Not yet run (#52).
+  Windows build here. Run 2026-12-09, Windows 11 10.0.26300, a throwaway
+  Flutter 3.41.9 release app adding a fresh self-signed certificate, with
+  `SetForegroundWindow` on the app window standing in for the click: at
+  `bbcd866` the confirmation's owner (`GetWindow(GW_OWNER)`) was the app
+  window, it was foreground and above the app when it opened, and still above
+  the app with the app foreground; answering No (`WM_COMMAND IDNO`) returned
+  `canceled` and `certutil -user -store Root` did not find the certificate.
+  The same app against `a7cb24d` showed owner 0, and the confirmation also
+  stayed above the app in that run, as in #52's run 1.
 - `test/pem_test.dart` and `test/certificate_fields_test.dart` exercise pure
   Dart on any host, against `test/fixtures/test_certificates.dart`.
 - CI (`.github/workflows/ci.yml`): one job on a bare Dart SDK with no Flutter —
@@ -93,7 +101,10 @@ From the source and ADR-0002:
 - No test reaches a certificate store; `example/integration_test/` is run by no CI job (ADR-0002).
 - [macos-trust](macos-trust.md) is untested.
 - That `WindowsCertStore.addCertificate` watches only for `ROOT` is held by reading alone: in a test process `startRootConfirmationWatch` returns null, so the branch has no observable effect there.
-- The **Root confirmation** manual check above has not been run.
+- The **Root confirmation** falling behind the app was not reproduced
+  without the change in the manual check above (2026-12-09), so that check
+  shows the owner being set, not the symptom going away; a real mouse click
+  on the app window was not tried.
 - The console exclusion in the foreground rule is held by reading alone:
   with `foreground != console` removed, every test stays green (check-it
   proving run, 2026-12-08), since the test process cannot become the
