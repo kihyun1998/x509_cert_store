@@ -190,7 +190,7 @@ Check the `/example` folder for a complete implementation demonstrating:
 If you're contributing to this package or integrating it into your application, note that:
 
 1. For macOS, Keychain access is required, which is enabled through entitlements
-2. For Windows, the package calls the Windows CryptoAPI (`crypt32.dll`) directly over `dart:ffi`
+2. For Windows, the package calls the Windows CryptoAPI (`crypt32.dll`) directly over `dart:ffi`, and `user32.dll` to keep the Root confirmation of a `ROOT` addition above the app window
 3. There is no native build step. `dart test` runs the whole suite on any host; the platform FFI symbol lookups are pinned by `test/windows_ffi_symbols_test.dart` and `test/macos_ffi_symbols_test.dart`, which CI runs on their respective runners
 
 ## License
