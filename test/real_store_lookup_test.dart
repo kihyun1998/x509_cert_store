@@ -1,6 +1,7 @@
 @TestOn('windows || mac-os')
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -49,6 +50,14 @@ void main() {
 
     test('the certificate just added is present', () async {
       expect(await lookUp(certificateOneBase64), const X509Present());
+    });
+
+    test('a certificate followed by extra bytes is present after it was added',
+        () async {
+      final certificate = base64.decode(certificateOneBase64);
+      final trailing = base64.encode([...certificate, 0x00, 0x00, 0x00]);
+
+      expect(await lookUp(trailing), const X509Present());
     });
 
     test('a certificate with the same subject that was never added is absent',

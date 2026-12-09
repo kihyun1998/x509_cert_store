@@ -83,7 +83,8 @@ From the source and ADR-0002:
   macOS jobs set and a local `dart test` does not
   ([ADR-0002](../../adr/0002-the-test-suite-stops-at-the-backend-seam.md),
   amendment). It adds `certificateOneBase64` to `MY` with `addNew`, looks up
-  it (present), `certificateTwoBase64` (same subject, never added: absent)
+  it (present), the same certificate followed by three zero bytes
+  (present, the bytes `addCertificate` ignores), `certificateTwoBase64` (same subject, never added: absent)
   and `certificateOneTwinBase64` (same issuer and serial, another key:
   absent), then, only when it added the fixture itself, removes it by
   thumbprint (`certutil -user -delstore` or `security delete-certificate -Z`)
@@ -95,7 +96,10 @@ From the source and ADR-0002:
   `CERT_FIND_SUBJECT_CERT` in place of `CERT_FIND_EXISTING` reddened only the
   twin case; a misspelled `CertFindCertificateInStore` reddened every case,
   also with the binding left out of `windowsBindings`, which the symbol test
-  alone does not catch. Not yet run on macOS.
+  alone does not catch; returning absent when the context's
+  `cbCertEncoded` differed from the caller's buffer length, the comparison
+  the macOS lookup made before it built the certificate first, reddened only
+  the extra-bytes case. Not yet run on macOS.
 - `test/pem_test.dart` and `test/certificate_fields_test.dart` exercise pure
   Dart on any host, against `test/fixtures/test_certificates.dart`.
 - CI (`.github/workflows/ci.yml`): one job on a bare Dart SDK with no Flutter —

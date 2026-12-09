@@ -21,7 +21,9 @@ abstract interface class X509CertStoreBackend {
     required bool setTrusted,
   });
 
-  /// Whether [storeName] holds a certificate whose DER is identical to [der].
+  /// Whether [storeName] holds a certificate whose DER is identical to the
+  /// certificate [der] encodes; bytes after that certificate in [der] are
+  /// ignored, as [addCertificate] ignores them.
   ///
   /// Adds nothing and raises no system UI.
   Future<X509Lookup> containsCertificate({

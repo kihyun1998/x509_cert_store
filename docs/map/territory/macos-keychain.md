@@ -24,9 +24,19 @@ From the source:
   wins. Any non-success status is treated as "none found". The walk itself is
   `_findCertificate`, which returns the search's status beside the match.
 - The lookup (`MacOsCertStore.containsCertificate`, #53) runs
-  `_containsCertificateSync` on a worker isolate: `_findCertificate` with a
-  byte-for-byte comparison of each certificate's DER (`_derOf`). A match is
-  present; `errSecSuccess` with no match, or `errSecItemNotFound`, is absent;
+  `_containsCertificateSync` on a worker isolate. It builds the certificate
+  with `secCertificateCreateWithData`, as the add does, and returns
+  `_invalidCertificate` (`invalidFormat`, the add's message) when that
+  returns null, before any keychain call. It then compares each keychain
+  certificate's DER (`_derOf`) byte for byte with `_derOf` of the
+  certificate it built, not with the caller's buffer:
+  `SecCertificateParse` sets the certificate's length to the top-level
+  element's, and `SecCertificateCopyData` returns "the _parsed_ cert, not
+  all the data that was input" (`apple-oss-distributions/Security`
+  `OSX/sec/Security/SecCertificate.c`, lines 1762 and 2087-2088, main at
+  `db15acbe`, read 2026-12-09). So a certificate followed by extra bytes,
+  which the add accepts, is found after it was added, as on Windows. A
+  match is present; `errSecSuccess` with no match, or `errSecItemNotFound`, is absent;
   any other status goes through `failureFromOSStatus`. `storeName` is not
   read: both names search the same keychains, as both add to the same one.
   Only certificate references and their data are asked for.
@@ -52,7 +62,8 @@ From the source:
 - Lifetimes: a candidate is `cfRetain`ed before its `CFArray` is released;
   every CF object is released on all paths.
 - A CoreFoundation allocation that returns NULL (`_createData`,
-  `_createDictionary`, through `_allocated`) throws a `StateError`, as
+  `_createDictionary`, through `_allocated`; the lookup's copy of its built
+  certificate's data, through `_allocationFailed`) throws a `StateError`, as
   `calloc` does; it leaves `Isolate.run` and becomes `unknown` with no
   `nativeCode` in `_unexpected` (`lib/src/x509_cert_store.dart`), the category a
   failed allocation gets on Windows (#38).
@@ -65,12 +76,12 @@ on each add and each lookup, copying each one's DER (and parsing it, for an
 add); nothing bounds that count.
 
 ## Code
-- `lib/src/macos/macos_cert_store.dart` — `MacOsCertStore.addCertificate`, `MacOsCertStore.containsCertificate`, `_addCertificateSync`, `_containsCertificateSync`, `_findCertificate`, `_derOf`, `_certStoreAddNew`, `_certStoreAddReplaceExisting`, `_certStoreAddNewer`, `_createCertificate`, `_findByIdentity`, `_fieldsOf`, `_addCertificate`, `_deleteCertificate`, `_createDictionary`, `_allocated`, `failureFromOSStatus`, `_categoryFromOSStatus`.
+- `lib/src/macos/macos_cert_store.dart` — `MacOsCertStore.addCertificate`, `MacOsCertStore.containsCertificate`, `_addCertificateSync`, `_containsCertificateSync`, `_invalidCertificate`, `_findCertificate`, `_derOf`, `_certStoreAddNew`, `_certStoreAddReplaceExisting`, `_certStoreAddNewer`, `_createCertificate`, `_findByIdentity`, `_fieldsOf`, `_addCertificate`, `_deleteCertificate`, `_createDictionary`, `_allocated`, `_allocationFailed`, `failureFromOSStatus`, `_categoryFromOSStatus`.
 - `lib/src/macos/security.dart` — `secCertificateCreateWithData`, `secCertificateCopyData`, `secItemAdd`, `secItemCopyMatching`, `secItemDelete`, the `kSec*` constants, the `errSec*` values.
 - `lib/src/macos/core_foundation.dart` — `cfConstant`, `cfRelease`, `cfRetain`, `cfDataCreate`, `cfDictionaryCreate`, `cfArrayGetCount`, `cfArrayGetValueAtIndex`, `kCFTypeDictionaryKeyCallBacks`, `kCFBooleanTrue`.
 
 ## Reference behaviour
-- `apple-oss-distributions/Security` — `SecItem.h` for the query keys, `SecBase.h` for the `errSec*` values, which the documentation site does not list. Binding. See [`docs/agents/thegraph.md`](../../agents/thegraph.md).
+- `apple-oss-distributions/Security` — `SecItem.h` for the query keys, `SecBase.h` for the `errSec*` values, which the documentation site does not list, and `OSX/sec/Security/SecCertificate.c` for what `SecCertificateParse` keeps of the input and `SecCertificateCopyData` returns. Binding. See [`docs/agents/thegraph.md`](../../agents/thegraph.md).
 
 ## Cross-cutting invariants
 - [wincrypt disposition parity](../invariant/wincrypt-disposition-parity.md)

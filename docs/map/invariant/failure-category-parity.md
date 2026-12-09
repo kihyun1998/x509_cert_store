@@ -16,7 +16,7 @@ conditions.
 
 ## Territories it holds in
 - [windows-store](../territory/windows-store.md) — `windows_cert_store.dart — failureFromWinError`, `_categoryFromWinError`.
-- [macos-keychain](../territory/macos-keychain.md) — `macos_cert_store.dart — failureFromOSStatus`, `_categoryFromOSStatus`, and the `invalidFormat` / `alreadyExist` literals returned before any `OSStatus` exists.
+- [macos-keychain](../territory/macos-keychain.md) — `macos_cert_store.dart — failureFromOSStatus`, `_categoryFromOSStatus`, `_invalidCertificate` (returned by the add and the lookup when `secCertificateCreateWithData` refuses the input) and the `alreadyExist` literals, all returned before any `OSStatus` exists.
 - [backend-seam](../territory/backend-seam.md) — `backend.dart — UnsupportedBackend.addCertificate` and `UnsupportedBackend.containsCertificate` return `unknown` with no `nativeCode`.
 - [public-api](../territory/public-api.md) — `x509_cert_store.dart — _unexpected` turns an exception thrown under `X509CertStore.addCertificate` or `X509CertStore.containsCertificate` into `unknown` with no `nativeCode`.
 - The lookup (#53): each platform's "nothing matched", `CRYPT_E_NOT_FOUND` and `errSecItemNotFound`, is `X509Absent`, not a failure; every other code goes through `failureFromWinError` or `failureFromOSStatus`.

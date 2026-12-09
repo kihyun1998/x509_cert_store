@@ -55,8 +55,17 @@ class MacOsCertStore implements X509CertStoreBackend {
 }
 
 X509Lookup _containsCertificateSync(Uint8List der) {
+  final certificate = _createCertificate(der);
+  if (certificate == nullptr) return _invalidCertificate;
+  final Uint8List parsed;
+  try {
+    parsed = _derOf(certificate) ?? _allocationFailed('CFData');
+  } finally {
+    cfRelease(certificate);
+  }
+
   final (:status, :match) =
-      _findCertificate((candidate) => Der.bytesEqual(candidate, der));
+      _findCertificate((candidate) => Der.bytesEqual(candidate, parsed));
   if (match != nullptr) {
     cfRelease(match);
     return const X509Present();
@@ -71,20 +80,10 @@ X509Lookup _containsCertificateSync(Uint8List der) {
 /// released on all paths.
 X509Result _addCertificateSync(Uint8List der, int addType) {
   final fields = CertificateFields.parse(der);
-  if (fields == null) {
-    return const X509Failure(
-      code: X509ErrorCode.invalidFormat,
-      msg: 'Invalid certificate data',
-    );
-  }
+  if (fields == null) return _invalidCertificate;
 
   final certificate = _createCertificate(der);
-  if (certificate == nullptr) {
-    return const X509Failure(
-      code: X509ErrorCode.invalidFormat,
-      msg: 'Invalid certificate data',
-    );
-  }
+  if (certificate == nullptr) return _invalidCertificate;
 
   try {
     // Resolve the add disposition against what is already in the keychain.
@@ -135,6 +134,11 @@ X509Result _addCertificateSync(Uint8List der, int addType) {
     cfRelease(certificate);
   }
 }
+
+const X509Failure _invalidCertificate = X509Failure(
+  code: X509ErrorCode.invalidFormat,
+  msg: 'Invalid certificate data',
+);
 
 /// `CERT_STORE_ADD_*` dispositions, shared with Windows through
 /// [X509AddType.getCode].
@@ -294,11 +298,12 @@ Pointer<Void> _createDictionary(
 
 /// Returns [object], or throws a [StateError] naming [type] when it is NULL.
 Pointer<Void> _allocated(Pointer<Void> object, String type) {
-  if (object == nullptr) {
-    throw StateError('CoreFoundation could not allocate a $type');
-  }
+  if (object == nullptr) _allocationFailed(type);
   return object;
 }
+
+Never _allocationFailed(String type) =>
+    throw StateError('CoreFoundation could not allocate a $type');
 
 /// Builds a failure from an `OSStatus`, preserving the raw value only for the
 /// `unknown` category - a matched category already gives the caller the
