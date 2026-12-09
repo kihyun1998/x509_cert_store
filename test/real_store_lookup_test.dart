@@ -10,6 +10,8 @@ import 'package:x509_cert_store/x509_cert_store.dart';
 import 'fixtures/test_certificates.dart';
 
 const String realStoreOptIn = 'X509_CERT_STORE_REAL_STORE_TESTS';
+const String systemKeychainOptIn = 'X509_CERT_STORE_SYSTEM_KEYCHAIN_TESTS';
+const String systemKeychain = '/Library/Keychains/System.keychain';
 
 void main() {
   final enabled = Platform.environment[realStoreOptIn] == '1';
@@ -74,6 +76,80 @@ void main() {
       skip: enabled
           ? false
           : 'writes to the current user\'s MY store; set $realStoreOptIn=1');
+
+  group('containsCertificate for a certificate only in the System keychain',
+      () {
+    final store = X509CertStore();
+    late Directory scratch;
+    late String certificatePath;
+    String? thumbprint;
+
+    setUpAll(() async {
+      expect(
+        await store.containsCertificate(
+          storeName: X509StoreName.my,
+          certificateBase64: certificateTwoBase64,
+        ),
+        const X509Absent(),
+        reason: 'the fixture must not be in any keychain before the test',
+      );
+      scratch = await Directory.systemTemp.createTemp('x509_system_keychain');
+      certificatePath = '${scratch.path}/certificate.der';
+      await File(certificatePath)
+          .writeAsBytes(base64.decode(certificateTwoBase64));
+      final digest =
+          await Process.run('/usr/bin/shasum', ['-a', '1', certificatePath]);
+      expect(digest.exitCode, 0, reason: '${digest.stdout}${digest.stderr}');
+      final added = await Process.run('/usr/bin/sudo', [
+        '-n',
+        '/usr/bin/security',
+        'add-certificates',
+        '-k',
+        systemKeychain,
+        certificatePath,
+      ]);
+      expect(added.exitCode, 0, reason: '${added.stdout}${added.stderr}');
+      thumbprint = (digest.stdout as String).split(' ').first.toUpperCase();
+    });
+
+    tearDownAll(() async {
+      final added = thumbprint;
+      if (added != null) {
+        final removal = await Process.run('/usr/bin/sudo', [
+          '-n',
+          '/usr/bin/security',
+          'delete-certificate',
+          '-Z',
+          added,
+          systemKeychain,
+        ]);
+        expect(removal.exitCode, 0,
+            reason: '${removal.stdout}${removal.stderr}');
+      }
+      await scratch.delete(recursive: true);
+    });
+
+    for (final storeName in X509StoreName.values) {
+      test('is present when looked up in ${storeName.name}', () async {
+        final searchList = await Process.run(
+            '/usr/bin/security', ['list-keychains', '-d', 'user']);
+        printOnFailure('user search list: ${searchList.stdout}');
+
+        expect(
+          await store.containsCertificate(
+            storeName: storeName,
+            certificateBase64: certificateTwoBase64,
+          ),
+          const X509Present(),
+        );
+      });
+    }
+  },
+      testOn: 'mac-os',
+      skip: enabled && Platform.environment[systemKeychainOptIn] == '1'
+          ? false
+          : 'writes to the System keychain with sudo; set $realStoreOptIn=1 '
+              'and $systemKeychainOptIn=1');
 }
 
 Future<ProcessResult> _removeFromMy(String thumbprint) {
