@@ -151,6 +151,12 @@ void main() {
   });
 
   group('on Windows', () {
+    late RootConfirmationBindings bindings;
+
+    setUp(() {
+      bindings = RootConfirmationBindings();
+    });
+
     test('a process with no window of its own starts no watch', () {
       expect(startRootConfirmationWatch(), isNull);
     });
@@ -168,7 +174,7 @@ void main() {
     test('a look re-owns a new unowned confirmation and raises it', () {
       final windows = _Windows();
       try {
-        final foreground = getForegroundWindow();
+        final foreground = bindings.getForegroundWindow();
         final owner = windows.owner();
         final look = startRootConfirmationWatch();
         expect(look, isNotNull);
@@ -177,8 +183,8 @@ void main() {
         final confirmation = windows.dialog();
         expect(look(), isTrue);
 
-        expect(getWindow(confirmation, gwOwner), owner);
-        expect(getForegroundWindow(), foreground);
+        expect(bindings.getWindow(confirmation, gwOwner), owner);
+        expect(bindings.getForegroundWindow(), foreground);
       } finally {
         windows.destroy();
       }
@@ -187,7 +193,7 @@ void main() {
     test('a look skips a new dialog that already has an owner', () {
       final windows = _Windows();
       try {
-        final foreground = getForegroundWindow();
+        final foreground = bindings.getForegroundWindow();
         final owner = windows.owner();
         final other = windows.owner(visible: false);
         final look = startRootConfirmationWatch();
@@ -195,13 +201,13 @@ void main() {
 
         final owned = windows.dialog(owner: other);
         expect(look!(), isFalse);
-        expect(getWindow(owned, gwOwner), other);
+        expect(bindings.getWindow(owned, gwOwner), other);
 
         final confirmation = windows.dialog();
         expect(look(), isTrue);
-        expect(getWindow(confirmation, gwOwner), owner);
-        expect(getWindow(owned, gwOwner), other);
-        expect(getForegroundWindow(), foreground);
+        expect(bindings.getWindow(confirmation, gwOwner), owner);
+        expect(bindings.getWindow(owned, gwOwner), other);
+        expect(bindings.getForegroundWindow(), foreground);
       } finally {
         windows.destroy();
       }

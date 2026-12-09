@@ -9,6 +9,7 @@
 
 ### Internal
 - CI: the Windows job now fails when the example's `flutter pub get` or `flutter analyze` fails, as the macOS job already did; before, only `flutter build` decided that step. The example's `package:flutter/material.dart` import, deprecated on current Flutter stable, carries an analyzer ignore.
+- Windows: each group of FFI bindings, the wincrypt calls with `GetLastError` and the Root confirmation watch's calls, is now one object that resolves every member when it is built, replacing the two hand-kept lists of bindings to resolve up front. A new binding can no longer be left out of the up-front resolution that keeps a failure's Win32 error from being reset to 0.
 
 ## 3.0.1
 

@@ -53,6 +53,7 @@ are violated at the synced commit.
 
 - [wincrypt disposition parity](invariant/wincrypt-disposition-parity.md)
 - [failure category parity](invariant/failure-category-parity.md)
+- [bindings resolve up front](invariant/windows-bindings-resolve-up-front.md)
 
 ## Conventions
 

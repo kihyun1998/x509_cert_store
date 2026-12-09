@@ -61,26 +61,46 @@ From the source:
   GetWindow(HWND, UINT)`, `LONG_PTR SetWindowLongPtrW(HWND, int, LONG_PTR)`,
   `BOOL SetWindowPos(HWND, HWND, int, int, int, int, UINT)`; kernel32's
   `DWORD GetCurrentProcessId(void)` and `HWND GetConsoleWindow(void)`.
-- The watch's bindings are listed in `rootConfirmationBindings`
-  (`root_confirmation.dart`): the user32 bindings plus kernel32's
-  `getCurrentProcessId` and `getConsoleWindow`. They are not in
-  `windowsBindings`. `startRootConfirmationWatch` reads that list first,
-  inside `addWhileWatching`'s guard, so a symbol that fails to resolve ends
-  the watch at its start and the addition goes on as it was. While they sat
-  in `windowsBindings`, one such symbol failed every Windows addition, `MY`
-  included, at `ensureBindingsResolved` (seen with `SetWindowPos` misspelled
-  and with `GetConsoleWindow` misspelled as `GetConsoleWindowX`,
-  2026-12-08). The worker calls none of them, so the last-error rule below
-  does not need them; `windowsBindings` holds the wincrypt calls and
-  `getLastError`. A new binding the wincrypt sequence or its last-error read
-  uses is added to `windowsBindings`, one the watch uses to
-  `rootConfirmationBindings`; the symbol test resolves both lists on CI.
-- `ensureBindingsResolved` runs before the first real call. The bindings are
-  lazy top-level `final`s, and resolving one runs `LoadLibrary` /
-  `GetProcAddress`, which succeed and reset the thread-local last error. It
-  reads `windowsBindings`, which the Windows symbol test also iterates; a
-  binding the worker calls, left out of it, is resolved on first use and can
-  erase the error it was meant to report (its doc-comment records the measurement).
+- The Windows bindings are two groups, each a class whose constructor opens
+  its DLLs and looks up every member (#54): `WincryptBindings`
+  (`crypt32.dart`), the wincrypt calls the addition and the lookup make and
+  `GetLastError`; and `RootConfirmationBindings` (`user32.dart`), the watch's
+  user32 calls and kernel32's `GetCurrentProcessId` and `GetConsoleWindow`.
+  A binding is a field of a group and is called only through an instance, so
+  declaring it is what resolves it up front
+  ([bindings resolve up front](../invariant/windows-bindings-resolve-up-front.md)).
+  Each group is held in a private lazy top-level `final`, so importing the
+  Windows files on macOS opens no DLL.
+- The two groups are kept apart. `startRootConfirmationWatch` reads its group
+  first, inside `addWhileWatching`'s guard, so a watch symbol that fails to
+  resolve ends the watch at its start and the addition goes on as it was
+  (measured in [verification](verification.md)). While the watch's
+  bindings sat in the wincrypt list during #52, one such symbol failed every
+  Windows addition, `MY` included, at `ensureBindingsResolved` (seen with
+  `SetWindowPos` misspelled and with `GetConsoleWindow` misspelled as
+  `GetConsoleWindowX`, 2026-12-08). The worker calls none of the watch's
+  bindings, so the last-error rule below does not need them.
+- `ensureBindingsResolved` returns the worker isolate's `WincryptBindings`,
+  and `_withStoreAndCertificate` takes every wincrypt call from it, before
+  the first real call. Resolving a binding runs `LoadLibrary` /
+  `GetProcAddress`, which succeed and reset the thread-local last error, so a
+  binding resolved on its first call, right after a failing one, erased the
+  error it was meant to report: every failure collapsed into `unknown` with
+  `nativeCode: 0`, and `alreadyExist` (`CRYPT_E_EXISTS`), `canceled`
+  (`ERROR_CANCELLED`) and `accessDenied` (`ERROR_ACCESS_DENIED`) were
+  unreachable. With the bindings warm, the value survives the FFI call
+  boundary on both a main and a worker isolate, and `isLeaf` makes no
+  difference either way (measured when `ensureBindingsResolved` was written;
+  moved here from its doc-comment in #54). macOS needs no equivalent:
+  `OSStatus` is a return value, not thread-local state. Constructing the
+  group closes the window (measured in [verification](verification.md)).
+- `ensureBindingsResolved` still calls `GetLastError` once, to discard the
+  loader's value, though with that call removed the last-error test stays
+  green (2026-12-09, local). It is kept on purpose (maintainer, 2026-12-09):
+  on CI (run 40066712623, 2026-10-24) that call was what closed the
+  last-error window, and the removal measurement covers JIT on one failure
+  path (`CertCreateCertificateContext`) and one host only; AOT and other
+  paths are unmeasured.
 - `getLastError` is read immediately after each failing call.
 - Opening the store and creating the certificate context are shared by the
   addition and the lookup (`_withStoreAndCertificate`); every handle and
@@ -129,9 +149,9 @@ Input: the DER is copied whole into a native buffer; no size bound.
 
 ## Code
 - `lib/src/windows/windows_cert_store.dart` — `WindowsCertStore.addCertificate`, `WindowsCertStore.containsCertificate`, `_addCertificateSync`, `_containsCertificateSync`, `_withStoreAndCertificate`, `failureFromWinError`, `_categoryFromWinError`.
-- `lib/src/windows/root_confirmation.dart` — `addWhileWatching`, `startRootConfirmationWatch`, `rootConfirmationBindings`.
-- `lib/src/windows/user32.dart` — `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`, `wcDialog`.
-- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFindCertificateInStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `getConsoleWindow` (used only by the watch), `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `certFindExisting`, `cryptENotFound`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
+- `lib/src/windows/root_confirmation.dart` — `addWhileWatching`, `startRootConfirmationWatch`.
+- `lib/src/windows/user32.dart` — `RootConfirmationBindings` (`getCurrentProcessId`, `getConsoleWindow`, `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`), `wcDialog`.
+- `lib/src/windows/crypt32.dart` — `WincryptBindings` (`certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFindCertificateInStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`), `ensureBindingsResolved`, `certEncodingTypes`, `certFindExisting`, `cryptENotFound`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
 
 ## Reference behaviour
 - `wincrypt.h` (10.0.19041.0), the `CertAddCertificateContextToStore` comment block — what each `CERT_STORE_ADD_*` disposition does, including `CRYPT_E_EXISTS` for a not-newer `ADD_NEWER`. Binding.
@@ -141,10 +161,11 @@ Input: the DER is copied whole into a native buffer; no size bound.
 ## Cross-cutting invariants
 - [wincrypt disposition parity](../invariant/wincrypt-disposition-parity.md)
 - [failure category parity](../invariant/failure-category-parity.md)
+- [bindings resolve up front](../invariant/windows-bindings-resolve-up-front.md)
 
 ## Blast radius
 - [macos-keychain](macos-keychain.md) — it imitates this platform's disposition outcomes and must categorize the same failures the same way.
-- [verification](verification.md) — `test/windows_ffi_symbols_test.dart` iterates `windowsBindings` and `rootConfirmationBindings`, and `test/failure_category_parity_test.dart` calls `failureFromWinError`.
+- [verification](verification.md) — `test/windows_ffi_symbols_test.dart` constructs `WincryptBindings` and `RootConfirmationBindings`, `test/root_confirmation_test.dart` constructs the latter, and `test/failure_category_parity_test.dart` calls `failureFromWinError`.
 - [public-api](public-api.md) — the categories reported here are the documented contract.
 
 ## Known holes / open

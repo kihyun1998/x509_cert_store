@@ -63,15 +63,15 @@ X509Result _addCertificateSync(String storeName, Uint8List der, int addType) {
     storeName,
     der,
     (failure) => failure,
-    (store, certContext) {
-      final added = certAddCertificateContextToStore(
+    (wincrypt, store, certContext) {
+      final added = wincrypt.certAddCertificateContextToStore(
         store,
         certContext,
         addType,
         nullptr,
       );
       if (added == 0) {
-        final error = getLastError();
+        final error = wincrypt.getLastError();
         return failureFromWinError('Failed to add certificate to store', error);
       }
       return const X509Success();
@@ -84,8 +84,8 @@ X509Lookup _containsCertificateSync(String storeName, Uint8List der) {
     storeName,
     der,
     (failure) => failure,
-    (store, certContext) {
-      final found = certFindCertificateInStore(
+    (wincrypt, store, certContext) {
+      final found = wincrypt.certFindCertificateInStore(
         store,
         certEncodingTypes,
         0,
@@ -94,11 +94,11 @@ X509Lookup _containsCertificateSync(String storeName, Uint8List der) {
         nullptr,
       );
       if (found == nullptr) {
-        final error = getLastError();
+        final error = wincrypt.getLastError();
         if (error == cryptENotFound) return const X509Absent();
         return failureFromWinError('Failed to search certificate store', error);
       }
-      certFreeCertificateContext(found);
+      wincrypt.certFreeCertificateContext(found);
       return const X509Present();
     },
   );
@@ -108,12 +108,13 @@ T _withStoreAndCertificate<T>(
   String storeName,
   Uint8List der,
   T Function(X509Failure failure) failed,
-  T Function(Pointer<Void> store, Pointer<Void> certContext) use,
+  T Function(
+    WincryptBindings wincrypt,
+    Pointer<Void> store,
+    Pointer<Void> certContext,
+  ) use,
 ) {
-  // Resolve every binding before the first real call, so no lazy
-  // LoadLibrary/GetProcAddress can land between a failure and the
-  // GetLastError that reports it. See ensureBindingsResolved.
-  ensureBindingsResolved();
+  final wincrypt = ensureBindingsResolved();
 
   final storeNamePtr = storeName.toNativeUtf8();
   final certBuffer = calloc<Uint8>(der.length);
@@ -123,25 +124,27 @@ T _withStoreAndCertificate<T>(
   try {
     certBuffer.asTypedList(der.length).setAll(0, der);
 
-    store = certOpenSystemStoreA(nullptr, storeNamePtr);
+    store = wincrypt.certOpenSystemStoreA(nullptr, storeNamePtr);
     if (store == nullptr) {
-      final error = getLastError();
+      final error = wincrypt.getLastError();
       return failed(
           failureFromWinError('Failed to open certificate store', error));
     }
 
-    certContext =
-        certCreateCertificateContext(certEncodingTypes, certBuffer, der.length);
+    certContext = wincrypt.certCreateCertificateContext(
+        certEncodingTypes, certBuffer, der.length);
     if (certContext == nullptr) {
-      final error = getLastError();
+      final error = wincrypt.getLastError();
       return failed(
           failureFromWinError('Failed to create certificate context', error));
     }
 
-    return use(store, certContext);
+    return use(wincrypt, store, certContext);
   } finally {
-    if (certContext != nullptr) certFreeCertificateContext(certContext);
-    if (store != nullptr) certCloseStore(store, 0);
+    if (certContext != nullptr) {
+      wincrypt.certFreeCertificateContext(certContext);
+    }
+    if (store != nullptr) wincrypt.certCloseStore(store, 0);
     calloc.free(certBuffer);
     calloc.free(storeNamePtr);
   }

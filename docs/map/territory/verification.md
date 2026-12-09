@@ -18,18 +18,25 @@ From the source and ADR-0002:
   checks each Windows `CRYPT_E_ASN1_*` value against the input/non-input
   split.
 - `test/windows_ffi_symbols_test.dart` and `test/macos_ffi_symbols_test.dart`
-  (`@TestOn`) resolve every binding. Windows iterates `windowsBindings` and
-  `rootConfirmationBindings` (see [windows-store](windows-store.md)), checks
-  that no watch binding is in `windowsBindings`, and calls `GetLastError`; macOS
-  lists its
-  bindings by hand. A missing symbol is otherwise a runtime failure on a
+  (`@TestOn`) resolve every binding. Windows constructs `WincryptBindings`
+  and `RootConfirmationBindings` (see [windows-store](windows-store.md)),
+  each of which looks up every member it declares, and calls `GetLastError`;
+  macOS lists its bindings by hand. A missing symbol is otherwise a runtime failure on a
   user's machine. The Windows test was seen failing on CI with a misspelled
-  `CertCloseStore` (#36, 2026-10-24).
+  `CertCloseStore` (#36, 2026-10-24), and locally with
+  `CertFindCertificateInStore` misspelled (the wincrypt test) and with
+  `SetWindowPos` misspelled (the watch test only) (#54, 2026-12-09).
 - The Windows last-error test (`a failed wincrypt call reports a non-zero
   Win32 error`) fails with the `ensureBindingsResolved()` call removed, on
   `windows-latest` (CI run 40080585761, 2026-10-24). What closes the window
-  is the `getLastError()` call inside it: with only its `windowsBindings`
-  read removed, the test stays green (run 40066712623).
+  was the `getLastError()` call inside it: with only its read of the binding
+  list removed, the test stayed green (run 40066712623). Since #54 the
+  bindings are fields of `WincryptBindings`, resolved when it is constructed,
+  and the backend can reach them only through `ensureBindingsResolved`, so
+  the call cannot be removed alone. With the `getLastError()` call inside it
+  removed, the test stays green; with `getLastError` also made a `late`
+  field, resolved on its first call, it fails with `0` (2026-12-09, local,
+  Windows 11 10.0.26300).
 - `test/root_confirmation_test.dart` drives `addWhileWatching` with fake
   additions and watches on every host: a watch that throws at its start or
   in a look, ends on a look, or has no owner leaves the addition's result or
@@ -50,12 +57,17 @@ From the source and ADR-0002:
     owner as it was.
   Each was seen failing with its guard removed (2026-12-08, local, Windows 11
   10.0.26300): the console exclusion in the top-level-window rule, the
-  owned-dialog skip, the `SetWindowLongPtrW` call, the start's `catch`, and
-  a watch binding put back into `windowsBindings` (the symbol test's
-  overlap check). With `GetConsoleWindow` misspelled, the last-error test
+  owned-dialog skip, the `SetWindowLongPtrW` call, and the start's `catch`.
+  With `GetConsoleWindow` misspelled, the last-error test
   (`a failed wincrypt call reports a non-zero Win32 error`, a real addition
-  to `MY`) still passes; the two watch symbol tests and the four Windows tests in
-  `root_confirmation_test.dart` fail (2026-12-09, local). No test makes the watch's own start fail inside a real addition;
+  to `MY`) still passed; the two watch symbol tests and the four Windows tests in
+  `root_confirmation_test.dart` failed (2026-12-09, local, with the bindings
+  still in lists). With `SetWindowPos` misspelled in
+  `RootConfirmationBindings` (#54, 2026-12-09, local), the watch symbol test
+  failed and the wincrypt symbol test, the last-error test and the real-store
+  tests passed; a throwaway probe in the run folder saw
+  `startRootConfirmationWatch` throw `ArgumentError` and `addWhileWatching`
+  return the addition's `X509Success`. No test makes the watch's own start fail inside a real addition;
   that guard is held by the host tests on `addWhileWatching`.
 - The **Root confirmation** itself is checked by hand, since no CI job can
   raise or answer it. On a Windows desktop, in a Flutter app on this package
@@ -95,8 +107,8 @@ From the source and ADR-0002:
   present reddened the absent cases and the cleanup check;
   `CERT_FIND_SUBJECT_CERT` in place of `CERT_FIND_EXISTING` reddened only the
   twin case; a misspelled `CertFindCertificateInStore` reddened every case,
-  also with the binding left out of `windowsBindings`, which the symbol test
-  alone does not catch; returning absent when the context's
+  also when the binding was left out of the wincrypt list, which the symbol
+  test did not catch before #54; returning absent when the context's
   `cbCertEncoded` differed from the caller's buffer length, the comparison
   the macOS lookup made before it built the certificate first, reddened only
   the extra-bytes case. Not yet run on macOS.
@@ -131,9 +143,10 @@ From the source and ADR-0002:
 
 ## Cross-cutting invariants
 - [failure category parity](../invariant/failure-category-parity.md)
+- [bindings resolve up front](../invariant/windows-bindings-resolve-up-front.md)
 
 ## Blast radius
-- [windows-store](windows-store.md) — its symbol test and the parity test read `windowsBindings` and `failureFromWinError` from there.
+- [windows-store](windows-store.md) — its symbol test constructs `WincryptBindings` and `RootConfirmationBindings`, and the parity test calls `failureFromWinError`, from there.
 - [macos-keychain](macos-keychain.md) — its symbol test repeats the Security and CoreFoundation bindings by hand, and the two drift apart silently; the parity test calls `failureFromOSStatus`.
 - [backend-seam](backend-seam.md) — the fake backend is only as faithful as the interface it implements.
 - [release](release.md) — the no-Flutter job is the gate behind the "Dart-only" claim in `pubspec.yaml` and the README.
@@ -141,7 +154,6 @@ From the source and ADR-0002:
 
 ## Known holes / open
 - Only the lookup and an `addNew` into `MY` reach a certificate store, on CI; `ROOT`, the replace and newer dispositions, trust and every failure category do not. `example/integration_test/` is run by no CI job (ADR-0002).
-- That a new wincrypt binding is in `windowsBindings` is held by reading: left out, the symbol test stays green (2026-12-09, local).
 - [macos-trust](macos-trust.md) is untested.
 - That `WindowsCertStore.addCertificate` watches only for `ROOT` is held by reading alone: in a test process `startRootConfirmationWatch` returns null, so the branch has no observable effect there.
 - The **Root confirmation** falling behind the app was not reproduced
