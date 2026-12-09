@@ -25,8 +25,19 @@ From the source:
 - `example/integration_test/plugin_integration_test.dart` asserts that a
   `ROOT` add without elevation fails and that empty input is
   `invalidFormat`.
-- CI builds it on the Windows and macOS jobs; the no-Flutter job skips it with
-  `--no-example`.
+- `example/lib/main.dart` imports `package:flutter/material.dart` under
+  `// ignore: deprecated_member_use`: Flutter 3.50.2 deprecates that library
+  in favour of `package:material_ui` (deprecated after v3.47.0-0.0.pre), and
+  the desktop jobs fail on any analyzer info (#55). Moving to `material_ui`
+  needs Flutter >=3.47 and Dart >=3.13 and a regenerated `pubspec.lock`, and
+  was deferred (maintainer, 2026-12-09); it becomes necessary when Flutter
+  removes `material.dart`.
+- The example's real SDK floor is Dart 3.12, not its pubspec's `>=3.2.3`:
+  `cupertino_icons` 2.0.0 (since 6e5c572) requires Dart ^3.12.0, so
+  `flutter pub get` fails on Flutter 3.41.9 / Dart 3.11.5 (2026-12-09, local).
+- CI analyzes and builds it on the Windows and macOS jobs, and the no-Flutter
+  job skips it with `--no-example`; how those steps fail is in
+  [verification](verification.md).
 
 ## Code
 - `example/lib/main.dart` — `MyApp`, `CertificateManagerPage`, `_CertificateManagerPageState._addCertificate`, `_CertificateManagerPageState._loadCertificateFromFile`, `_CertificateManagerPageState._handleCertificateResult`.

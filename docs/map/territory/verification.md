@@ -106,7 +106,19 @@ From the source and ADR-0002:
   format, `dart analyze lib test`, `dart test`, and the published-root-documents
   check (see [release](release.md)) — which is what keeps the package
   Dart-only; one Windows and one macOS job, each running `dart test` and then
-  `flutter analyze` and `flutter build` on `example/`.
+  `flutter pub get`, `flutter analyze` and `flutter build` on `example/`, where
+  a failure of any of the three fails the job, an analyzer info included (#55).
+  The Windows example step runs under `shell: bash`, which GitHub runs as
+  `bash --noprofile --norc -eo pipefail` (Git Bash on Windows), since its
+  default `pwsh` wrapper ends with `exit $LASTEXITCODE` and so exits with the
+  last native command's code only: before #55 that step passed on Flutter
+  3.50.2 with the analyzer info printed, and only `flutter build` decided it
+  (job 147919178495). The same three-command script with the last command a
+  succeeding one, after a failing `flutter pub get`, exited 0 under GitHub's
+  wrapper with `$ErrorActionPreference = 'stop'` prepended (Windows PowerShell
+  5.1; `pwsh` is not installed on the dev host) and 1 under the bash command
+  (2026-12-09, local). The example's one deprecated import, and why it is
+  ignored rather than moved, is in [example-app](example-app.md).
 - The macOS backend runs only on the macOS job; the Windows dev host cannot
   execute it.
 

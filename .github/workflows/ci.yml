@@ -63,6 +63,7 @@ jobs:
       # Flutter app still builds against it as a plain Dart dependency.
       - name: Analyze and build Windows example
         working-directory: example
+        shell: bash
         run: |
           flutter pub get
           flutter analyze
