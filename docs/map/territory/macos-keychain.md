@@ -50,9 +50,9 @@ From the source:
   read 2026-12-09). Whether the lookup can raise a prompt, such as for a
   locked keychain, is measured only by the macOS CI job, which runs it with
   no one to answer one.
-- Whether the search list includes the System keychain, so that a
-  certificate only there is present, is not measured (story 16 of #53); the
-  Windows dev host cannot run this backend.
+- A certificate only in `/Library/Keychains/System.keychain`, added there
+  with `sudo security add-certificates`, is present under both store names
+  (story 16 of #53; run 48222214670, macos-latest, 2026-12-09, see [verification](verification.md)).
 - Dispositions: `addNew` with an incumbent → `alreadyExist`; `addNewer` → no
   change and success unless strictly newer by `notBefore`, else delete then
   add; `addReplaceExisting` → delete then add. See
@@ -98,5 +98,4 @@ add); nothing bounds that count.
 - Delete-then-add is not atomic: if `secItemAdd` fails after `_deleteCertificate` succeeded, the incumbent is gone.
 - `todo.md` (2025-08-28, before 3.0.0) records that `replace` does not add when the certificate is in root and not in my. Its platform and whether it still reproduces are unknown (maintainer, 2026-10-23). A candidate here: the incumbent search spans every keychain, the add targets the default one.
 - The addition's incumbent search still reads every `SecItemCopyMatching` failure as "none found"; only the lookup tells `errSecItemNotFound` from a failure.
-- Story 16 of #53 (the System keychain) is unmeasured.
 - No bound on the number of keychain certificates parsed per add.

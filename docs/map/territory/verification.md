@@ -111,7 +111,15 @@ From the source and ADR-0002:
   test did not catch before #54; returning absent when the context's
   `cbCertEncoded` differed from the caller's buffer length, the comparison
   the macOS lookup made before it built the certificate first, reddened only
-  the extra-bytes case. Not yet run on macOS.
+  the extra-bytes case. On macOS (CI run 48204245390, 2026-12-09) all four
+  cases passed with no keychain prompt.
+  A second group, macOS only and run only where
+  `X509_CERT_STORE_SYSTEM_KEYCHAIN_TESTS` is also `1` (the macOS job sets
+  it), adds `certificateTwoBase64` to `/Library/Keychains/System.keychain`
+  with `sudo -n security add-certificates`, looks it up under both store
+  names (present) and removes it by SHA-1 with `sudo -n security
+  delete-certificate`. It passed on run 48222214670, macos-latest, 2026-12-09; a local run would ask for a
+  sudo password, so it fails there rather than prompting.
 - `test/pem_test.dart` and `test/certificate_fields_test.dart` exercise pure
   Dart on any host, against `test/fixtures/test_certificates.dart`.
 - CI (`.github/workflows/ci.yml`): one job on a bare Dart SDK with no Flutter —
@@ -136,7 +144,7 @@ From the source and ADR-0002:
 
 ## Code
 - `test/x509_cert_store_test.dart`, `test/real_store_lookup_test.dart`, `test/failure_category_parity_test.dart`, `test/root_confirmation_test.dart`, `test/pem_test.dart`, `test/certificate_fields_test.dart`, `test/windows_ffi_symbols_test.dart`, `test/macos_ffi_symbols_test.dart`, `test/fixtures/test_certificates.dart`.
-- `.github/workflows/ci.yml` — jobs `analyze-and-test`, `windows`, `macos`; the last two set `X509_CERT_STORE_REAL_STORE_TESTS`.
+- `.github/workflows/ci.yml` — jobs `analyze-and-test`, `windows`, `macos`; the last two set `X509_CERT_STORE_REAL_STORE_TESTS`, and `macos` also `X509_CERT_STORE_SYSTEM_KEYCHAIN_TESTS`.
 
 ## Reference behaviour
 **None.**

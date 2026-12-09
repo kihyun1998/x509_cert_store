@@ -200,7 +200,7 @@ On macOS, certificates are managed through Keychain Services:
 - **Fallback Mechanism**: If elevation fails or is declined, the unelevated `security` invocation is attempted instead
 - Trust configuration is best effort: the certificate has already been added by that point, so a trust failure does not fail the operation
 - Duplicate detection compares certificate identity as (issuer, serial number), parsed from the certificate's DER
-- `containsCertificate` searches every keychain in the user's search list, with no keychain named, for both store names, so a certificate `addCertificate` added is found. Whether a certificate in the System keychain but not in the user's keychain is reported present has not been measured
+- `containsCertificate` searches every keychain in the user's search list, with no keychain named, for both store names, so a certificate `addCertificate` added is found. A certificate only in the System keychain (`/Library/Keychains/System.keychain`), not in the user's keychain, is reported present under both store names (measured on the macOS CI runner)
 - `containsCertificate` reports presence only: a certificate can be in a keychain without trust settings, and the lookup does not judge trust
 
 ### Windows
