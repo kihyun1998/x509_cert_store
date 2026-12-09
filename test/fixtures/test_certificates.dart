@@ -24,6 +24,25 @@ const String certificateOneBase64 =
 const String certificateTwoBase64 =
     'MIIDSjCCAjKgAwIBAgIFD+3LqYcwDQYJKoZIhvcNAQELBQAwPDEgMB4GA1UEAwwXeDUwOSBjZXJ0IHN0b3JlIHRlc3QgQ0ExGDAWBgNVBAoMD3g1MDkgY2VydCBzdG9yZTAeFw0yNjA5MDMwNjIwNTNaFw0zNjA4MzEwNjIwNTNaMDwxIDAeBgNVBAMMF3g1MDkgY2VydCBzdG9yZSB0ZXN0IENBMRgwFgYDVQQKDA94NTA5IGNlcnQgc3RvcmUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCpNgbdt0BGjVUEQ17wL5SK8HTenoBa8VyqQ1aFo7XzrseDh/15YeVp7hGJ0pCcbyaUxMsqy5mK3Biy3T27xqkCbQLAiQPETxiPIXTuPv3PtnziEEGfMD4UXnZ4wjwlzYCZkyw51hWWspm4jL4sFv2oTGo3BZAgq+ZjcMTR9cLKt5zQ58uiAXoI1Uot3T8JdT/bfERCoZKE8xozjm2Rw1hmiGNfXTmBrKlUyOLHc3ig6eqtB7qMWJEz4oZFecU2piq4GPH1d8RZjSg/6eDidKXp4N4EVBa8ZZs2d7St8Nw22F2wSMR832LFYZQKC9ljWzXZV/LFf2OGXBDwkQwm1BbdAgMBAAGjUzBRMB0GA1UdDgQWBBRLup54uc0dB3BQkWm7dHqDexze/jAfBgNVHSMEGDAWgBRLup54uc0dB3BQkWm7dHqDexze/jAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQA37mrbEMQ8/nLYqpoa8L/pxbAhnjaYmOijZ6ECdPf6xN8sSdw4n+s8fYb4Y782ksSbbcN/5Fa90+mo0nGOShiMp7osytdiBolukKYmvVe+EbQBF5p7hvpm5E+icJPZsk2zl2GZaAT/17bfdycr6Q5C3gQkbFuh4fmXXXpkJiKy77cydi0hs0sz4MUho3Alezrh7ggI+OFbLEiU+xcoVmzM38oj0MOgXqlNNN0rTdLdW+jg7r0n0JXkUHqBKog3LfzA+mWn+X6BAE/+C4pR8mMVqrR1lDNxAAJk9GcI4aqZ2BrWsd6+6TXrux2xsfh1mD1XMBZefvwyIU7umZyj/fip';
 
+/// Same issuer, subject and serial as [certificateOneBase64], with a key of
+/// its own: the same (issuer, serial) identity, different DER.
+///
+/// ```
+/// openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+///   -keyout twin.key -out twin.pem \
+///   -subj "/CN=x509 cert store test CA/O=x509 cert store" \
+///   -set_serial 0x1234567890
+/// ```
+///
+/// Serial `0x1234567890`, notBefore `2026-12-09T00:06:57Z`.
+const String certificateOneTwinBase64 =
+    'MIIDSjCCAjKgAwIBAgIFEjRWeJAwDQYJKoZIhvcNAQELBQAwPDEgMB4GA1UEAwwXeDUwOSBjZXJ0IHN0b3JlIHRlc3QgQ0ExGDAWBgNVBAoMD3g1MDkgY2VydCBzdG9yZTAeFw0yNjEyMDkwMDA2NTdaFw0zNjEyMDYwMDA2NTdaMDwxIDAeBgNVBAMMF3g1MDkgY2VydCBzdG9yZSB0ZXN0IENBMRgwFgYDVQQKDA94NTA5IGNlcnQgc3RvcmUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCvLVoB2c84LUzCFwmcGZ1QomXa4r/s39ZsXSXBmUL2e9w3K7ZOKJ+SAiI+hxJ+pSO8Fk3bZhFReQRQ5C5KwvU/8VtCXFg5qt80+2PuZSETc4FCTznZi4GLP3O5jRGi8j8qazLTdLvu4X0+yiYdycy1/yNWv1UARMIoNykFbiIJW6LKAEiXmfaaIAOgFB0AJuzBEvh+6/L9dSzNhlC0/pm0N9NCpjrAycDp6AmpdiXsd2j4QDQWcKAEisHe7/d0stvmX2z91BdgtyvBKHPO18H9Y2c+aVrjz9jWmF/YG5W7y4yPcALyAfPgyfDiBqP4BVU10EkvCYIgtgL5B3qILdJrAgMBAAGjUzBRMB0GA1UdDgQWBBRgON2wJpI0c03Z4t+8EgmmyiCRVDAfBgNVHSMEGDAWgBRgON2wJpI0c03Z4t+8EgmmyiCRVDAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQBx/wqTqD/mx9QgoIrLFlqaroZP/+2sTn1OmMmsC6KxcVhx0fahEDo5uCcYaZMZ0qUrC9BQArGJMwwKhoFQq7ZelogIcdersIala0P0gndQzFIQCQGAaEMPxCq/geeb4Cfyta5QrHihmnOSlTJRvhY/cY1+9naMtCUZXGqbjKqV1BWa5NhgXa5xxH7oVqxwMIB8PwI9dOXw6ssVEI+kHa2EGri/2C0BDHr66u9pKbHpAynMImNinK8ErcFc9gK9jcjv2B7aQSewUvDFWTGFK4ozwmnsuypixiG8uolXHHawIkGx1M0gd0k6tV3uah2yzzQfH7Lwg1mXCUwlrLdBt70+';
+
+/// SHA-1 thumbprint of [certificateOneBase64], as `certutil` and
+/// `security` take it.
+const String certificateOneThumbprint =
+    'A11CD2FC8D1C034B4F2C2A41D1AB428DD115CC76';
+
 /// `certificateOneBase64` serial number, as the DER INTEGER content octets.
 const List<int> certificateOneSerial = [0x12, 0x34, 0x56, 0x78, 0x90];
 

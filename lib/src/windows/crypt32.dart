@@ -36,6 +36,16 @@ final int Function(Pointer<Void>, Pointer<Void>, int, Pointer<Pointer<Void>>)
         int Function(Pointer<Void>, Pointer<Void>, int,
             Pointer<Pointer<Void>>)>('CertAddCertificateContextToStore');
 
+/// `PCCERT_CONTEXT CertFindCertificateInStore(HCERTSTORE, DWORD, DWORD, DWORD,
+/// const void*, PCCERT_CONTEXT)`
+final Pointer<Void> Function(
+        Pointer<Void>, int, int, int, Pointer<Void>, Pointer<Void>)
+    certFindCertificateInStore = _crypt32.lookupFunction<
+        Pointer<Void> Function(Pointer<Void>, Uint32, Uint32, Uint32,
+            Pointer<Void>, Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>, int, int, int, Pointer<Void>,
+            Pointer<Void>)>('CertFindCertificateInStore');
+
 /// `BOOL CertFreeCertificateContext(PCCERT_CONTEXT)`
 final int Function(Pointer<Void>) certFreeCertificateContext = _crypt32
     .lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
@@ -64,6 +74,7 @@ final List<Function> windowsBindings = [
   certOpenSystemStoreA,
   certCreateCertificateContext,
   certAddCertificateContextToStore,
+  certFindCertificateInStore,
   certFreeCertificateContext,
   certCloseStore,
   getLastError,
@@ -100,6 +111,14 @@ void ensureBindingsResolved() {
 const int x509AsnEncoding = 0x00000001;
 const int pkcs7AsnEncoding = 0x00010000;
 const int certEncodingTypes = x509AsnEncoding | pkcs7AsnEncoding;
+
+/// `CERT_FIND_EXISTING`: `CERT_COMPARE_EXISTING` (13) shifted by
+/// `CERT_COMPARE_SHIFT` (16). Microsoft documents it as "an exact match of
+/// the specified certificate context".
+const int certFindExisting = 13 << 16;
+
+/// `CRYPT_E_NOT_FOUND`, which ends a `CertFindCertificateInStore` search.
+const int cryptENotFound = 0x80092004;
 
 /// Win32 error values that map onto an [X509ErrorCode] category.
 const int cryptEExists = 0x80092005; // 2148081669

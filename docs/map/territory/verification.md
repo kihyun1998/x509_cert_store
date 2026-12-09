@@ -72,6 +72,30 @@ From the source and ADR-0002:
   `canceled` and `certutil -user -store Root` did not find the certificate.
   The same app against `a7cb24d` showed owner 0, and the confirmation also
   stayed above the app in that run, as in #52's run 1.
+- `test/x509_cert_store_test.dart` drives `containsCertificate` through the
+  fake as well (#53): each invalid input gives the same failure as
+  `addCertificate` with neither backend method called, PEM reaches the
+  backend as DER with the store, each outcome and a throw come back as they
+  should, and `UnsupportedBackend` answers as it does for an addition. Each
+  was seen failing with its line changed (2026-12-09, local).
+- `test/real_store_lookup_test.dart` (`@TestOn('windows || mac-os')`) runs
+  only where `X509_CERT_STORE_REAL_STORE_TESTS` is `1`, which the Windows and
+  macOS jobs set and a local `dart test` does not
+  ([ADR-0002](../../adr/0002-the-test-suite-stops-at-the-backend-seam.md),
+  amendment). It adds `certificateOneBase64` to `MY` with `addNew`, looks up
+  it (present), `certificateTwoBase64` (same subject, never added: absent)
+  and `certificateOneTwinBase64` (same issuer and serial, another key:
+  absent), then, only when it added the fixture itself, removes it by
+  thumbprint (`certutil -user -delstore` or `security delete-certificate -Z`)
+  and checks it absent. An addition that fails, such as a keychain prompt or
+  refusal, fails the group with the failure in its message; a prompt left
+  unanswered fails it at the test timeout. On Windows (2026-12-09, local,
+  10.0.26300) each assertion was seen failing: `CRYPT_E_NOT_FOUND` mapped to
+  present reddened the absent cases and the cleanup check;
+  `CERT_FIND_SUBJECT_CERT` in place of `CERT_FIND_EXISTING` reddened only the
+  twin case; a misspelled `CertFindCertificateInStore` reddened every case,
+  also with the binding left out of `windowsBindings`, which the symbol test
+  alone does not catch. Not yet run on macOS.
 - `test/pem_test.dart` and `test/certificate_fields_test.dart` exercise pure
   Dart on any host, against `test/fixtures/test_certificates.dart`.
 - CI (`.github/workflows/ci.yml`): one job on a bare Dart SDK with no Flutter —
@@ -83,8 +107,8 @@ From the source and ADR-0002:
   execute it.
 
 ## Code
-- `test/x509_cert_store_test.dart`, `test/failure_category_parity_test.dart`, `test/root_confirmation_test.dart`, `test/pem_test.dart`, `test/certificate_fields_test.dart`, `test/windows_ffi_symbols_test.dart`, `test/macos_ffi_symbols_test.dart`, `test/fixtures/test_certificates.dart`.
-- `.github/workflows/ci.yml` — jobs `analyze-and-test`, `windows`, `macos`.
+- `test/x509_cert_store_test.dart`, `test/real_store_lookup_test.dart`, `test/failure_category_parity_test.dart`, `test/root_confirmation_test.dart`, `test/pem_test.dart`, `test/certificate_fields_test.dart`, `test/windows_ffi_symbols_test.dart`, `test/macos_ffi_symbols_test.dart`, `test/fixtures/test_certificates.dart`.
+- `.github/workflows/ci.yml` — jobs `analyze-and-test`, `windows`, `macos`; the last two set `X509_CERT_STORE_REAL_STORE_TESTS`.
 
 ## Reference behaviour
 **None.**
@@ -100,7 +124,8 @@ From the source and ADR-0002:
 - [example-app](example-app.md) — the desktop jobs build it, so a public API break fails there too.
 
 ## Known holes / open
-- No test reaches a certificate store; `example/integration_test/` is run by no CI job (ADR-0002).
+- Only the lookup and an `addNew` into `MY` reach a certificate store, on CI; `ROOT`, the replace and newer dispositions, trust and every failure category do not. `example/integration_test/` is run by no CI job (ADR-0002).
+- That a new wincrypt binding is in `windowsBindings` is held by reading: left out, the symbol test stays green (2026-12-09, local).
 - [macos-trust](macos-trust.md) is untested.
 - That `WindowsCertStore.addCertificate` watches only for `ROOT` is held by reading alone: in a test process `startRootConfirmationWatch` returns null, so the branch has no observable effect there.
 - The **Root confirmation** falling behind the app was not reproduced

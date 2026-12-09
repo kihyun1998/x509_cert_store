@@ -1,12 +1,13 @@
 # X509 Certificate Store
 
-A Dart package for Windows and macOS desktop applications that enables adding X.509 certificates to the local certificate store. It reaches the platform certificate stores through `dart:ffi`, so it ships no compiled native code and works from Flutter apps and plain Dart programs alike.
+A Dart package for Windows and macOS desktop applications that enables adding X.509 certificates to the local certificate store, and looking up whether one is already there. It reaches the platform certificate stores through `dart:ffi`, so it ships no compiled native code and works from Flutter apps and plain Dart programs alike.
 
 [![pub package](https://img.shields.io/pub/v/x509_cert_store.svg)](https://pub.dev/packages/x509_cert_store)
 
 ## Features
 
 - Add certificates to the Windows certificate store and macOS Keychain
+- Look up whether a certificate is already in a store, without adding it and without any system dialog
 - **Certificate trust settings support** - Optionally configure certificates as trusted (macOS only) using `setTrusted` parameter
 - Support for the ROOT and MY stores on Windows; on macOS the store name selects how the certificate is trusted
 - Various certificate addition types:
@@ -103,6 +104,28 @@ switch (result) {
 
 `X509Result` is a sealed type — the Dart compiler verifies that your `switch` covers every case, so adding a new `X509ErrorCode` value in the future will surface as a compile error rather than a silent fallthrough.
 
+### Looking a certificate up
+
+`containsCertificate` asks whether a store already holds a certificate, without adding it. It takes the same `storeName` and `certificateBase64` as `addCertificate`, adds nothing, and raises no system dialog, so it can decide whether to show your own explanation before `addCertificate` raises the Windows Root confirmation.
+
+```dart
+final lookup = await x509CertStore.containsCertificate(
+  storeName: X509StoreName.root,
+  certificateBase64: certificateBase64,
+);
+
+switch (lookup) {
+  case X509Present():
+    print("Already installed");
+  case X509Absent():
+    print("Not installed");
+  case X509Failure(:final code, :final msg):
+    print("Could not look ($code): $msg");
+}
+```
+
+A certificate is present only when the store holds one with a byte-identical DER encoding: a renewed or regenerated certificate with the same subject, issuer or serial number is absent. Invalid input fails as `invalidFormat` exactly as it does for `addCertificate`, before any store is touched.
+
 ## API Reference
 
 ### X509CertStore
@@ -119,6 +142,9 @@ The main class for interacting with the certificate store.
   - `certificateBase64` - The certificate in base64 format
   - `addType` - How to handle the certificate addition
   - `setTrusted` - Whether to configure the certificate as trusted (**macOS only**, ignored on Windows)
+
+- `Future<X509Lookup> containsCertificate({required X509StoreName storeName, required String certificateBase64})`  
+  Looks up whether the store holds a certificate with a byte-identical DER encoding, without adding it and without raising a system dialog. Returns a sealed `X509Lookup` — `X509Present`, `X509Absent`, or the same `X509Failure` that `addCertificate` returns.
 
 ### X509StoreName (enum)
 
@@ -143,6 +169,14 @@ Returned by `addCertificate`. Either `X509Success` (no fields) or `X509Failure` 
 - `msg: String` — human-readable failure description
 - `nativeCode: int?` — raw native error code; set only for `X509ErrorCode.unknown`, when a platform call returned a code no category maps. It is null for every other category, and for an `unknown` that did not come from a native code (an unsupported platform, a failed allocation, an unexpected exception)
 
+### X509Lookup (sealed class)
+
+Returned by `containsCertificate`. One of:
+
+- `X509Present` — the store holds a certificate whose DER encoding is identical to the one looked up
+- `X509Absent` — the store was searched and holds no such certificate
+- `X509Failure` — the store could not be searched, or the input was invalid; the same class, fields and categories as for `addCertificate`
+
 ### X509ErrorCode (enum)
 
 Cross-platform error categories. Each maps from one or more platform-specific native error codes (Win32 `DWORD` on Windows, Security framework `OSStatus` on macOS). The mapping runs in Dart, immediately after the FFI call that produced the value.
@@ -166,6 +200,8 @@ On macOS, certificates are managed through Keychain Services:
 - **Fallback Mechanism**: If elevation fails or is declined, the unelevated `security` invocation is attempted instead
 - Trust configuration is best effort: the certificate has already been added by that point, so a trust failure does not fail the operation
 - Duplicate detection compares certificate identity as (issuer, serial number), parsed from the certificate's DER
+- `containsCertificate` searches every keychain in the user's search list, with no keychain named, for both store names, so a certificate `addCertificate` added is found. Whether a certificate in the System keychain but not in the user's keychain is reported present has not been measured
+- `containsCertificate` reports presence only: a certificate can be in a keychain without trust settings, and the lookup does not judge trust
 
 ### Windows
 
@@ -176,6 +212,7 @@ On Windows, certificates are added to the Windows Certificate Store according to
 - **Trust Settings**: The `setTrusted` parameter is ignored on Windows as certificates added to the ROOT store are automatically trusted by the system
 - Depending on the certificate and store location, users may see a security prompt asking for confirmation
 - Administrator privileges may be required for adding certificates to certain stores
+- `containsCertificate` opens the same current-user store `addCertificate` opens. That view of `X509StoreName.root` includes the local machine's Trusted Root store: a certificate an administrator placed there, and not in the user's own store, is reported present (measured on Windows 11 10.0.26300)
 
 ## Example
 
@@ -192,6 +229,7 @@ If you're contributing to this package or integrating it into your application, 
 1. For macOS, Keychain access is required, which is enabled through entitlements
 2. For Windows, the package calls the Windows CryptoAPI (`crypt32.dll`) directly over `dart:ffi`, and `user32.dll` to keep the Root confirmation of a `ROOT` addition above the app window
 3. There is no native build step. `dart test` runs the whole suite on any host; the platform FFI symbol lookups are pinned by `test/windows_ffi_symbols_test.dart` and `test/macos_ffi_symbols_test.dart`, which CI runs on their respective runners
+4. `test/real_store_lookup_test.dart` writes to your certificate store and runs only with `X509_CERT_STORE_REAL_STORE_TESTS=1`, which the Windows and macOS CI jobs set
 
 ## License
 

@@ -27,17 +27,19 @@ From the source:
   login keychain (8) parses (2026-10-24).
 - Identity is (issuer, serial): the issuer's full DER encoding and the serial
   INTEGER's content octets, compared byte for byte
-  (`CertificateFields.hasSameIdentityAs`). It is not RFC name-normalized;
+  (`CertificateFields.hasSameIdentityAs`, through `Der.bytesEqual`, which
+  the macOS lookup also uses to compare whole certificates). It is not RFC name-normalized;
   `MIGRATION.md` names the one case where that differs from 2.x.
 - `notBefore` accepts UTCTime and GeneralizedTime ending in `Z` only;
   UTCTime years of 50 and above are 19YY.
-- Two callers: `X509CertStore.addCertificate`, which refuses what `parse`
-  refuses, and the macOS backend (`grep -rn CertificateFields.parse lib`).
+- Two callers: `_decode` in `lib/src/x509_cert_store.dart`, which refuses
+  what `parse` refuses for both `addCertificate` and `containsCertificate`,
+  and the macOS backend (`grep -rn CertificateFields.parse lib`).
 
 Input: bounded by the buffer — every length is checked against it before use.
 
 ## Code
-- `lib/src/asn1/der.dart` — `DerElement`, `Der.read`, `Der.childrenOf`.
+- `lib/src/asn1/der.dart` — `DerElement`, `Der.read`, `Der.childrenOf`, `Der.bytesEqual`.
 - `lib/src/asn1/certificate_fields.dart` — `CertificateFields.parse`, `CertificateFields.hasSameIdentityAs`, `CertificateFields._parseTime`.
 
 ## Reference behaviour
@@ -48,7 +50,7 @@ Input: bounded by the buffer — every length is checked against it before use.
 
 ## Blast radius
 - [macos-keychain](macos-keychain.md) — identity and `notBefore` decide which disposition branch runs, and `parse` returning `null` is its `invalidFormat`.
-- [input-normalization](input-normalization.md) — `X509CertStore.addCertificate` refuses whatever `parse` refuses, on every platform.
+- [input-normalization](input-normalization.md) — `_decode` refuses whatever `parse` refuses, for both public methods, on every platform.
 - [verification](verification.md) — `test/certificate_fields_test.dart`, and the public API's malformed-DER cases in `test/x509_cert_store_test.dart`, exercise this on every host.
 
 ## Known holes / open

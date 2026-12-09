@@ -10,10 +10,14 @@ check. It runs above the backend seam, once, for both platforms.
 
 ## Design model
 From the source:
+- `_decode` (`lib/src/x509_cert_store.dart`) runs every step below for both
+  `addCertificate` and `containsCertificate` (#53), returning the DER or the
+  `invalidFormat` failure, so both calls reject the same input with the same
+  failure.
 - `Pem.normalizeToDer`: a leading `0x30` is taken as DER and passed through
   unchecked; bytes that are not UTF-8, or UTF-8 with no `BEGIN CERTIFICATE`
   marker, are also passed through; PEM text is decoded with `Pem.decodePem`.
-  A `null` return becomes `invalidFormat` in `X509CertStore.addCertificate`.
+  A `null` return becomes `invalidFormat` in `_decode`.
 - `Pem.decodePem` takes the **first** certificate block only; later blocks in
   a bundle are ignored without a report. END before BEGIN, a missing END, an
   empty body and a non-base64 body all return `null`.
@@ -29,7 +33,7 @@ Input: no size bound; the decoded buffer and the PEM text are both held whole.
 
 ## Code
 - `lib/src/pem.dart` — `Pem.normalizeToDer`, `Pem.decodePem`, `Pem.encodePem`.
-- `lib/src/x509_cert_store.dart` — `X509CertStore.addCertificate` (the `base64.decode`, empty, `null` and `CertificateFields.parse` checks).
+- `lib/src/x509_cert_store.dart` — `_decode` (the `base64.decode`, empty, `null` and `CertificateFields.parse` checks), called by `X509CertStore.addCertificate` and `X509CertStore.containsCertificate`.
 
 ## Reference behaviour
 **None.**

@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
 import '../asn1/certificate_fields.dart';
+import '../asn1/der.dart';
 import '../backend.dart';
 import '../x509_res_result.dart';
 import '../x509_store_enums.dart'
@@ -15,7 +16,8 @@ import 'security.dart';
 import 'trust.dart';
 
 /// macOS backend: adds the certificate to the keychain through the Security
-/// framework over FFI, then optionally configures trust.
+/// framework over FFI, then optionally configures trust, and looks a
+/// certificate up across the keychain search list.
 ///
 /// Note on `storeName`: as in the Swift implementation, the keychain query
 /// carries no `kSecUseKeychain`, so both `root` and `my` add to the user's
@@ -43,6 +45,26 @@ class MacOsCertStore implements X509CertStoreBackend {
     }
     return result;
   }
+
+  @override
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required Uint8List der,
+  }) =>
+      Isolate.run(() => _containsCertificateSync(der));
+}
+
+X509Lookup _containsCertificateSync(Uint8List der) {
+  final (:status, :match) =
+      _findCertificate((candidate) => Der.bytesEqual(candidate, der));
+  if (match != nullptr) {
+    cfRelease(match);
+    return const X509Present();
+  }
+  if (status == errSecSuccess || status == errSecItemNotFound) {
+    return const X509Absent();
+  }
+  return failureFromOSStatus(status);
 }
 
 /// The whole Security framework sequence, synchronous, with every CF object
@@ -135,7 +157,15 @@ Pointer<Void> _createCertificate(Uint8List der) {
 /// (issuer, serialNumber) identity as [target].
 ///
 /// Returns a retained reference the caller must release, or `nullptr`.
-Pointer<Void> _findByIdentity(CertificateFields target) {
+Pointer<Void> _findByIdentity(CertificateFields target) =>
+    _findCertificate((der) {
+      final fields = CertificateFields.parse(der);
+      return fields != null && fields.hasSameIdentityAs(target);
+    }).match;
+
+({int status, Pointer<Void> match}) _findCertificate(
+  bool Function(Uint8List der) matches,
+) {
   final query = _createDictionary(
     [kSecClass, kSecMatchLimit, kSecReturnRef],
     [kSecClassCertificate, kSecMatchLimitAll, kCFBooleanTrue],
@@ -144,23 +174,21 @@ Pointer<Void> _findByIdentity(CertificateFields target) {
   final resultPtr = calloc<Pointer<Void>>();
   try {
     final status = secItemCopyMatching(query, resultPtr);
-    if (status != errSecSuccess) return nullptr;
+    if (status != errSecSuccess) return (status: status, match: nullptr);
 
     final array = resultPtr.value;
-    if (array == nullptr) return nullptr;
+    if (array == nullptr) return (status: status, match: nullptr);
     try {
       final count = cfArrayGetCount(array);
       for (var i = 0; i < count; i++) {
         final candidate = cfArrayGetValueAtIndex(array, i);
         if (candidate == nullptr) continue;
-        final candidateFields = _fieldsOf(candidate);
-        if (candidateFields == null) continue;
-        if (candidateFields.hasSameIdentityAs(target)) {
-          // Array elements are owned by the array, so retain before it goes.
-          return cfRetain(candidate);
-        }
+        final der = _derOf(candidate);
+        if (der == null || !matches(der)) continue;
+        // Array elements are owned by the array, so retain before it goes.
+        return (status: status, match: cfRetain(candidate));
       }
-      return nullptr;
+      return (status: status, match: nullptr);
     } finally {
       cfRelease(array);
     }
@@ -173,6 +201,11 @@ Pointer<Void> _findByIdentity(CertificateFields target) {
 /// Reads a keychain certificate's DER back out and parses its identity
 /// fields. Returns null for a certificate that will not re-encode or parse.
 CertificateFields? _fieldsOf(Pointer<Void> certificate) {
+  final der = _derOf(certificate);
+  return der == null ? null : CertificateFields.parse(der);
+}
+
+Uint8List? _derOf(Pointer<Void> certificate) {
   final data = secCertificateCopyData(certificate);
   if (data == nullptr) return null;
   try {
@@ -180,9 +213,7 @@ CertificateFields? _fieldsOf(Pointer<Void> certificate) {
     final bytes = cfDataGetBytePtr(data);
     if (length <= 0 || bytes == nullptr) return null;
     // Copy out of CF-owned storage before the CFData is released.
-    return CertificateFields.parse(
-      Uint8List.fromList(bytes.asTypedList(length)),
-    );
+    return Uint8List.fromList(bytes.asTypedList(length));
   } finally {
     cfRelease(data);
   }

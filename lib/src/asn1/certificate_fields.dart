@@ -44,8 +44,8 @@ class CertificateFields {
 
   /// True when [other] denotes the same certificate identity.
   bool hasSameIdentityAs(CertificateFields other) =>
-      _bytesEqual(issuerDer, other.issuerDer) &&
-      _bytesEqual(serialNumber, other.serialNumber);
+      Der.bytesEqual(issuerDer, other.issuerDer) &&
+      Der.bytesEqual(serialNumber, other.serialNumber);
 
   /// Parses [der], returning null when it is not a well-formed certificate.
   ///
@@ -172,13 +172,5 @@ class CertificateFields {
     }
 
     return DateTime.utc(year, month, day, hour, minute, second);
-  }
-
-  static bool _bytesEqual(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 }

@@ -14,7 +14,7 @@ import 'x509_store_enums.dart' show X509AddType, X509ErrorCode, X509StoreName;
 ///
 /// Provides a cross-platform API for adding X.509 certificates to the
 /// operating system's certificate stores on Windows (wincrypt) and macOS
-/// (Keychain Services). Both are reached through `dart:ffi`, so the package
+/// (Keychain Services), and for looking up whether one is already there. Both are reached through `dart:ffi`, so the package
 /// ships no compiled native code.
 ///
 /// ## Usage
@@ -73,57 +73,115 @@ class X509CertStore {
     required X509AddType addType,
     bool setTrusted = false,
   }) async {
-    // Decoding, PEM normalization and the certificate structure check happen
-    // above the platform seam, so every invalid-input path below behaves
-    // identically on every platform and is unit-testable without touching the
-    // certificate store.
-    final Uint8List decoded;
-    try {
-      decoded = base64.decode(certificateBase64);
-    } on FormatException catch (error) {
-      return X509Failure(
-        code: X509ErrorCode.invalidFormat,
-        msg: 'Invalid base64 certificate data: ${error.message}',
-      );
-    }
-
-    if (decoded.isEmpty) {
-      return const X509Failure(
-        code: X509ErrorCode.invalidFormat,
-        msg: 'Certificate data is empty',
-      );
-    }
-
-    final der = Pem.normalizeToDer(decoded);
-    if (der == null) {
-      return const X509Failure(
-        code: X509ErrorCode.invalidFormat,
-        msg: 'Failed to convert PEM to DER format',
-      );
-    }
-
-    if (CertificateFields.parse(der) == null) {
-      return const X509Failure(
-        code: X509ErrorCode.invalidFormat,
-        msg: 'Invalid certificate data',
-      );
-    }
-
-    try {
-      return await _backend.addCertificate(
-        storeName: storeName,
-        der: der,
-        addType: addType,
-        setTrusted: setTrusted,
-      );
-    } catch (error) {
-      // A failed FFI symbol lookup or a missing platform library surfaces as
-      // an exception. Keep the sealed result total rather than letting it
-      // escape to the caller.
-      return X509Failure(
-        code: X509ErrorCode.unknown,
-        msg: 'An unexpected error occurred: $error',
-      );
+    switch (_decode(certificateBase64)) {
+      case _Rejected(:final failure):
+        return failure;
+      case _Decoded(:final der):
+        try {
+          return await _backend.addCertificate(
+            storeName: storeName,
+            der: der,
+            addType: addType,
+            setTrusted: setTrusted,
+          );
+        } catch (error) {
+          return _unexpected(error);
+        }
     }
   }
+
+  /// Looks up whether a certificate is in the specified certificate store,
+  /// without adding it.
+  ///
+  /// Returns an [X509Lookup]: [X509Present] when the store holds a
+  /// certificate whose DER encoding is identical to this one, [X509Absent]
+  /// when it does not, and [X509Failure] when the store could not be
+  /// searched. A certificate with the same subject, issuer or serial number
+  /// but different bytes is absent. Presence says nothing about trust.
+  ///
+  /// The lookup adds nothing and raises no system UI, so it can run before
+  /// [addCertificate] to learn whether adding is needed. Invalid input fails
+  /// as [addCertificate] fails for it, before any store is touched.
+  ///
+  /// Parameters:
+  /// - [storeName]: The store to search, as [addCertificate] takes it
+  /// - [certificateBase64]: The certificate as base64-encoded DER or PEM
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required String certificateBase64,
+  }) async {
+    switch (_decode(certificateBase64)) {
+      case _Rejected(:final failure):
+        return failure;
+      case _Decoded(:final der):
+        try {
+          return await _backend.containsCertificate(
+            storeName: storeName,
+            der: der,
+          );
+        } catch (error) {
+          return _unexpected(error);
+        }
+    }
+  }
+}
+
+/// A failed FFI symbol lookup or a missing platform library surfaces as an
+/// exception; this keeps the sealed result total instead of letting it escape
+/// to the caller.
+X509Failure _unexpected(Object error) => X509Failure(
+      code: X509ErrorCode.unknown,
+      msg: 'An unexpected error occurred: $error',
+    );
+
+sealed class _Input {
+  const _Input();
+}
+
+final class _Decoded extends _Input {
+  const _Decoded(this.der);
+
+  final Uint8List der;
+}
+
+final class _Rejected extends _Input {
+  const _Rejected(this.failure);
+
+  final X509Failure failure;
+}
+
+_Input _decode(String certificateBase64) {
+  final Uint8List decoded;
+  try {
+    decoded = base64.decode(certificateBase64);
+  } on FormatException catch (error) {
+    return _Rejected(X509Failure(
+      code: X509ErrorCode.invalidFormat,
+      msg: 'Invalid base64 certificate data: ${error.message}',
+    ));
+  }
+
+  if (decoded.isEmpty) {
+    return const _Rejected(X509Failure(
+      code: X509ErrorCode.invalidFormat,
+      msg: 'Certificate data is empty',
+    ));
+  }
+
+  final der = Pem.normalizeToDer(decoded);
+  if (der == null) {
+    return const _Rejected(X509Failure(
+      code: X509ErrorCode.invalidFormat,
+      msg: 'Failed to convert PEM to DER format',
+    ));
+  }
+
+  if (CertificateFields.parse(der) == null) {
+    return const _Rejected(X509Failure(
+      code: X509ErrorCode.invalidFormat,
+      msg: 'Invalid certificate data',
+    ));
+  }
+
+  return _Decoded(der);
 }

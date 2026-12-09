@@ -17,9 +17,10 @@ conditions.
 ## Territories it holds in
 - [windows-store](../territory/windows-store.md) — `windows_cert_store.dart — failureFromWinError`, `_categoryFromWinError`.
 - [macos-keychain](../territory/macos-keychain.md) — `macos_cert_store.dart — failureFromOSStatus`, `_categoryFromOSStatus`, and the `invalidFormat` / `alreadyExist` literals returned before any `OSStatus` exists.
-- [backend-seam](../territory/backend-seam.md) — `backend.dart — UnsupportedBackend.addCertificate` returns `unknown` with no `nativeCode`.
-- [public-api](../territory/public-api.md) — `x509_cert_store.dart — X509CertStore.addCertificate` turns a thrown exception into `unknown` with no `nativeCode`.
-- [input-normalization](../territory/input-normalization.md) — `X509CertStore.addCertificate` rejects DER that `CertificateFields.parse` refuses as `invalidFormat`, so no backend categorizes it.
+- [backend-seam](../territory/backend-seam.md) — `backend.dart — UnsupportedBackend.addCertificate` and `UnsupportedBackend.containsCertificate` return `unknown` with no `nativeCode`.
+- [public-api](../territory/public-api.md) — `x509_cert_store.dart — _unexpected` turns an exception thrown under `X509CertStore.addCertificate` or `X509CertStore.containsCertificate` into `unknown` with no `nativeCode`.
+- The lookup (#53): each platform's "nothing matched", `CRYPT_E_NOT_FOUND` and `errSecItemNotFound`, is `X509Absent`, not a failure; every other code goes through `failureFromWinError` or `failureFromOSStatus`.
+- [input-normalization](../territory/input-normalization.md) — `_decode` rejects DER that `CertificateFields.parse` refuses as `invalidFormat`, for `addCertificate` and `containsCertificate` alike, so no backend categorizes it.
 - [verification](../territory/verification.md) — `test/failure_category_parity_test.dart` holds the two mapping tables to one table of conditions on every host.
 
 ## What a violation looks like

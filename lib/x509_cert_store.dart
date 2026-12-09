@@ -2,7 +2,8 @@
 ///
 /// It reaches the Windows and macOS stores over `dart:ffi`, with no Flutter
 /// dependency, and provides a cross-platform API for adding X.509 certificates
-/// with support for different certificate stores and addition behaviors.
+/// with support for different certificate stores and addition behaviors, and
+/// for looking up whether a certificate is already in a store.
 ///
 /// ## Quick Start
 ///

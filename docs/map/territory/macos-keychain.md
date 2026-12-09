@@ -1,8 +1,8 @@
 # macos-keychain
 
 ## What it is
-Adding a certificate to the macOS keychain through the Security framework over
-`dart:ffi`: re-implementing the add dispositions wincrypt provides natively,
+Adding a certificate to the macOS keychain, and looking one up there, through
+the Security framework over `dart:ffi`: re-implementing the add dispositions wincrypt provides natively,
 keeping CoreFoundation object lifetimes right, and turning an `OSStatus` into
 an **Error category**.
 
@@ -21,7 +21,28 @@ From the source:
 - The incumbent is found by `_findByIdentity`: every certificate
   `SecItemCopyMatching` returns (`kSecMatchLimitAll`, no keychain
   restriction) is copied out and parsed, and the first (issuer, serial) match
-  wins. Any non-success status is treated as "none found".
+  wins. Any non-success status is treated as "none found". The walk itself is
+  `_findCertificate`, which returns the search's status beside the match.
+- The lookup (`MacOsCertStore.containsCertificate`, #53) runs
+  `_containsCertificateSync` on a worker isolate: `_findCertificate` with a
+  byte-for-byte comparison of each certificate's DER (`_derOf`). A match is
+  present; `errSecSuccess` with no match, or `errSecItemNotFound`, is absent;
+  any other status goes through `failureFromOSStatus`. `storeName` is not
+  read: both names search the same keychains, as both add to the same one.
+  Only certificate references and their data are asked for.
+- The lookup sets no `kSecUseAuthenticationUI`. `SecItem.h` says
+  `kSecUseNoAuthenticationUI` "only applies to items stored in the Data
+  Protection keychain. Legacy keychain items will still activate UI if
+  needed", and marks `kSecUseAuthenticationUIFail` deprecated since macOS
+  10.16; `kSecUseAuthenticationUISkip` would skip items silently and so
+  report absent for an item it could not read
+  (`apple-oss-distributions/Security` `keychain/headers/SecItem.h`, main,
+  read 2026-12-09). Whether the lookup can raise a prompt, such as for a
+  locked keychain, is measured only by the macOS CI job, which runs it with
+  no one to answer one.
+- Whether the search list includes the System keychain, so that a
+  certificate only there is present, is not measured (story 16 of #53); the
+  Windows dev host cannot run this backend.
 - Dispositions: `addNew` with an incumbent → `alreadyExist`; `addNewer` → no
   change and success unless strictly newer by `notBefore`, else delete then
   add; `addReplaceExisting` → delete then add. See
@@ -33,17 +54,18 @@ From the source:
 - A CoreFoundation allocation that returns NULL (`_createData`,
   `_createDictionary`, through `_allocated`) throws a `StateError`, as
   `calloc` does; it leaves `Isolate.run` and becomes `unknown` with no
-  `nativeCode` in `X509CertStore.addCertificate`'s `catch`, the category a
+  `nativeCode` in `_unexpected` (`lib/src/x509_cert_store.dart`), the category a
   failed allocation gets on Windows (#38).
 - Mapping (`_categoryFromOSStatus`): `errSecDuplicateItem` → `alreadyExist`,
   `errSecUserCanceled` → `canceled`, `errSecAuthFailed` → `accessDenied`,
   `errSecDecode` → `invalidFormat`, else `unknown` with `nativeCode`.
 
-Input: `_findByIdentity` walks every certificate in the keychain search list on
-each add, copying and parsing each one; nothing bounds that count.
+Input: `_findCertificate` walks every certificate in the keychain search list
+on each add and each lookup, copying each one's DER (and parsing it, for an
+add); nothing bounds that count.
 
 ## Code
-- `lib/src/macos/macos_cert_store.dart` — `MacOsCertStore.addCertificate`, `_addCertificateSync`, `_certStoreAddNew`, `_certStoreAddReplaceExisting`, `_certStoreAddNewer`, `_createCertificate`, `_findByIdentity`, `_fieldsOf`, `_addCertificate`, `_deleteCertificate`, `_createDictionary`, `_allocated`, `failureFromOSStatus`, `_categoryFromOSStatus`.
+- `lib/src/macos/macos_cert_store.dart` — `MacOsCertStore.addCertificate`, `MacOsCertStore.containsCertificate`, `_addCertificateSync`, `_containsCertificateSync`, `_findCertificate`, `_derOf`, `_certStoreAddNew`, `_certStoreAddReplaceExisting`, `_certStoreAddNewer`, `_createCertificate`, `_findByIdentity`, `_fieldsOf`, `_addCertificate`, `_deleteCertificate`, `_createDictionary`, `_allocated`, `failureFromOSStatus`, `_categoryFromOSStatus`.
 - `lib/src/macos/security.dart` — `secCertificateCreateWithData`, `secCertificateCopyData`, `secItemAdd`, `secItemCopyMatching`, `secItemDelete`, the `kSec*` constants, the `errSec*` values.
 - `lib/src/macos/core_foundation.dart` — `cfConstant`, `cfRelease`, `cfRetain`, `cfDataCreate`, `cfDictionaryCreate`, `cfArrayGetCount`, `cfArrayGetValueAtIndex`, `kCFTypeDictionaryKeyCallBacks`, `kCFBooleanTrue`.
 
@@ -59,10 +81,11 @@ each add, copying and parsing each one; nothing bounds that count.
 - [certificate-fields](certificate-fields.md) — identity and `notBefore` come from there; a parse change changes which branch runs.
 - [macos-trust](macos-trust.md) — it runs only after this returns `X509Success`, against the certificate just added.
 - [windows-store](windows-store.md) — the outcome of every disposition, and every category, has to match.
-- [verification](verification.md) — this code runs only on the macOS CI job, and only up to symbol resolution.
+- [verification](verification.md) — this code runs only on the macOS CI job: the addition up to symbol resolution, the lookup and an `addNew` into the default keychain through the real-store test.
 
 ## Known holes / open
 - Delete-then-add is not atomic: if `secItemAdd` fails after `_deleteCertificate` succeeded, the incumbent is gone.
 - `todo.md` (2025-08-28, before 3.0.0) records that `replace` does not add when the certificate is in root and not in my. Its platform and whether it still reproduces are unknown (maintainer, 2026-10-23). A candidate here: the incumbent search spans every keychain, the add targets the default one.
-- `errSecItemNotFound` is declared and never read; other `SecItemCopyMatching` failures are also read as "none found".
+- The addition's incumbent search still reads every `SecItemCopyMatching` failure as "none found"; only the lookup tells `errSecItemNotFound` from a failure.
+- Story 16 of #53 (the System keychain) is unmeasured.
 - No bound on the number of keychain certificates parsed per add.

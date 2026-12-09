@@ -12,7 +12,8 @@ import '../x509_store_enums.dart'
 import 'crypt32.dart';
 import 'root_confirmation.dart';
 
-/// Windows backend: adds the certificate through wincrypt over FFI.
+/// Windows backend: adds and looks up the certificate through wincrypt over
+/// FFI.
 ///
 /// `setTrusted` is ignored, as it was in the C++ implementation - certificates
 /// in the ROOT store are trusted by the system by definition.
@@ -35,6 +36,15 @@ class WindowsCertStore implements X509CertStoreBackend {
     if (storeName != X509StoreName.root) return add();
     return addWhileWatching(add, startRootConfirmationWatch);
   }
+
+  @override
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required Uint8List der,
+  }) {
+    final name = storeName.getString();
+    return Isolate.run(() => _containsCertificateSync(name, der));
+  }
 }
 
 /// The whole wincrypt sequence, synchronous, with every allocation and handle
@@ -49,6 +59,57 @@ X509Result _addCertificateSync(String storeName, Uint8List der, int addType) {
     );
   }
 
+  return _withStoreAndCertificate<X509Result>(
+    storeName,
+    der,
+    (failure) => failure,
+    (store, certContext) {
+      final added = certAddCertificateContextToStore(
+        store,
+        certContext,
+        addType,
+        nullptr,
+      );
+      if (added == 0) {
+        final error = getLastError();
+        return failureFromWinError('Failed to add certificate to store', error);
+      }
+      return const X509Success();
+    },
+  );
+}
+
+X509Lookup _containsCertificateSync(String storeName, Uint8List der) {
+  return _withStoreAndCertificate<X509Lookup>(
+    storeName,
+    der,
+    (failure) => failure,
+    (store, certContext) {
+      final found = certFindCertificateInStore(
+        store,
+        certEncodingTypes,
+        0,
+        certFindExisting,
+        certContext,
+        nullptr,
+      );
+      if (found == nullptr) {
+        final error = getLastError();
+        if (error == cryptENotFound) return const X509Absent();
+        return failureFromWinError('Failed to search certificate store', error);
+      }
+      certFreeCertificateContext(found);
+      return const X509Present();
+    },
+  );
+}
+
+T _withStoreAndCertificate<T>(
+  String storeName,
+  Uint8List der,
+  T Function(X509Failure failure) failed,
+  T Function(Pointer<Void> store, Pointer<Void> certContext) use,
+) {
   // Resolve every binding before the first real call, so no lazy
   // LoadLibrary/GetProcAddress can land between a failure and the
   // GetLastError that reports it. See ensureBindingsResolved.
@@ -65,28 +126,19 @@ X509Result _addCertificateSync(String storeName, Uint8List der, int addType) {
     store = certOpenSystemStoreA(nullptr, storeNamePtr);
     if (store == nullptr) {
       final error = getLastError();
-      return failureFromWinError('Failed to open certificate store', error);
+      return failed(
+          failureFromWinError('Failed to open certificate store', error));
     }
 
     certContext =
         certCreateCertificateContext(certEncodingTypes, certBuffer, der.length);
     if (certContext == nullptr) {
       final error = getLastError();
-      return failureFromWinError('Failed to create certificate context', error);
+      return failed(
+          failureFromWinError('Failed to create certificate context', error));
     }
 
-    final added = certAddCertificateContextToStore(
-      store,
-      certContext,
-      addType,
-      nullptr,
-    );
-    if (added == 0) {
-      final error = getLastError();
-      return failureFromWinError('Failed to add certificate to store', error);
-    }
-
-    return const X509Success();
+    return use(store, certContext);
   } finally {
     if (certContext != nullptr) certFreeCertificateContext(certContext);
     if (store != nullptr) certCloseStore(store, 0);

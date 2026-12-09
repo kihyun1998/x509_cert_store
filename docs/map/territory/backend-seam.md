@@ -13,9 +13,12 @@ From the source and ADR-0001's amendment:
 - `X509CertStoreBackend.addCertificate` always receives DER that
   `CertificateFields.parse` accepts; decoding and that check happen above it
   (see [input-normalization](input-normalization.md)).
+- `X509CertStoreBackend.containsCertificate` (#53) receives the same DER and
+  the store name, and returns an `X509Lookup`; a `withBackend` fake
+  implements it beside `addCertificate`.
 - `createPlatformBackend` picks `WindowsCertStore` or `MacOsCertStore` from
   `Platform`, and `UnsupportedBackend` for any other OS. Unsupported returns
-  `unknown` rather than throwing.
+  `unknown` rather than throwing, the same failure from both methods.
 - `X509CertStore.withBackend` is the test seam; FFI bindings cannot be mocked
   (its doc-comment).
 

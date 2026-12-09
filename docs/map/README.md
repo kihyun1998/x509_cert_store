@@ -25,10 +25,12 @@ it parses as a certificate above a single seam, and hands it to a **Platform
 backend** that adds the certificate to the
 Windows wincrypt store or the macOS keychain over `dart:ffi`, maps the
 **Native error code** to an **Error category**, and returns a sealed
-`X509Result`. macOS has to re-implement, in Dart, the add dispositions wincrypt
+`X509Result`. The same input path and backends answer a read-only lookup,
+`containsCertificate`, with a sealed `X509Lookup` (present, absent or the
+same failure). macOS has to re-implement, in Dart, the add dispositions wincrypt
 provides natively, and so parses certificate identity from DER itself. The
-package is plain Dart and ships to pub.dev. The largest gap: nothing in CI
-reaches a real certificate store
+package is plain Dart and ships to pub.dev. The largest gap: in CI only the lookup and an
+`addNew` into `MY` reach a real certificate store
 ([ADR-0002](../adr/0002-the-test-suite-stops-at-the-backend-seam.md)). Failure
 category parity has a test for the two mapping tables but not for what each
 platform rejects; wincrypt disposition parity is held by reading alone. Both

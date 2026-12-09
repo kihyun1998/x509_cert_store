@@ -20,6 +20,14 @@ abstract interface class X509CertStoreBackend {
     required X509AddType addType,
     required bool setTrusted,
   });
+
+  /// Whether [storeName] holds a certificate whose DER is identical to [der].
+  ///
+  /// Adds nothing and raises no system UI.
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required Uint8List der,
+  });
 }
 
 /// Returns the backend for the host platform.
@@ -43,10 +51,18 @@ class UnsupportedBackend implements X509CertStoreBackend {
     required Uint8List der,
     required X509AddType addType,
     required bool setTrusted,
-  }) async {
-    return X509Failure(
-      code: X509ErrorCode.unknown,
-      msg: 'x509_cert_store does not support ${Platform.operatingSystem}',
-    );
-  }
+  }) async =>
+      _unsupported;
+
+  @override
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required Uint8List der,
+  }) async =>
+      _unsupported;
+
+  X509Failure get _unsupported => X509Failure(
+        code: X509ErrorCode.unknown,
+        msg: 'x509_cert_store does not support ${Platform.operatingSystem}',
+      );
 }

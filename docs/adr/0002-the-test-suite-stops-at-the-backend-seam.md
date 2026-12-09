@@ -23,5 +23,16 @@ certificate store, so a green run proves less than it reads as:
 A change to store interaction therefore needs a run against a real store, not
 just a green suite.
 
+## Amendment: the lookup reaches a real store on CI (#53)
+
+The Windows and macOS CI jobs opt in to `test/real_store_lookup_test.dart`,
+which writes one fixture certificate to the runner user's `MY` store, looks
+it up through `X509CertStore.containsCertificate`, and removes it; a local
+`dart test` does not run it, so it never writes to a developer's store. What
+it adds and checks is in
+[verification](../map/territory/verification.md). Everything else above still
+holds: `ROOT`, the replace and newer dispositions, trust, and every failure
+category stay unreached.
+
 Precedent: before 3.0.0 the template `RunnerTests` called `getPlatformVersion`,
 a method this plugin never implemented, and passed (replaced in `d3b414b`).

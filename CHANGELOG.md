@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+- `X509CertStore.containsCertificate` looks up whether a store holds a certificate, without adding it and without raising any system dialog. It takes the same `storeName` and `certificateBase64` as `addCertificate` and returns a new sealed `X509Lookup`: `X509Present`, `X509Absent`, or the existing `X509Failure`, so "not installed" never hides "could not look". A certificate is present only when one with a byte-identical DER encoding is in the store; invalid input fails as `invalidFormat` exactly as `addCertificate` reports it. On Windows, `root` includes the local machine's Trusted Root store. `addCertificate` is unchanged.
+- `X509CertStoreBackend` gains `containsCertificate`, so a backend passed to `X509CertStore.withBackend` in tests implements it too.
+
 ### Fixed
 - Windows: the Root confirmation that adding to `X509StoreName.root` raises could open behind the app window while `addCertificate` waited on it. While that addition runs, the package now makes an app window of the process its owner and raises it, so it stays above that window: the foreground window if it is the app's, otherwise a visible unowned top-level window of the app. A program with no window of its own is unaffected, and the result of `addCertificate` is unchanged.
 

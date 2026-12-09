@@ -13,9 +13,14 @@ import 'fixtures/test_certificates.dart';
 /// result. FFI bindings cannot be mocked the way the previous method channel
 /// could, so the seam is the backend interface instead.
 class FakeBackend implements X509CertStoreBackend {
-  FakeBackend({this.result = const X509Success(), this.throws});
+  FakeBackend({
+    this.result = const X509Success(),
+    this.lookup = const X509Absent(),
+    this.throws,
+  });
 
   final X509Result result;
+  final X509Lookup lookup;
   final Object? throws;
 
   int callCount = 0;
@@ -38,6 +43,20 @@ class FakeBackend implements X509CertStoreBackend {
     lastSetTrusted = setTrusted;
     if (throws != null) throw throws!;
     return result;
+  }
+
+  int lookupCount = 0;
+
+  @override
+  Future<X509Lookup> containsCertificate({
+    required X509StoreName storeName,
+    required Uint8List der,
+  }) async {
+    lookupCount++;
+    lastStoreName = storeName;
+    lastDer = der;
+    if (throws != null) throw throws!;
+    return lookup;
   }
 }
 
@@ -280,6 +299,130 @@ void main() {
     );
 
     expect((result as X509Failure).code, X509ErrorCode.unknown);
+  });
+
+  _lookupTests(certificateDer);
+}
+
+void _lookupTests(List<int> certificateDer) {
+  group('containsCertificate', () {
+    final invalidInputs = <String, String>{
+      'invalid base64': 'not base64 !!!',
+      'an empty string': '',
+      'base64 of malformed PEM': base64.encode(
+        utf8.encode('-----BEGIN CERTIFICATE-----\nMIIB\n'),
+      ),
+      'DER that is not a certificate':
+          base64.encode([0x30, 0x03, 0x01, 0x02, 0x03]),
+    };
+
+    for (final MapEntry(key: name, value: input) in invalidInputs.entries) {
+      test('$name fails as addCertificate does, backend never called',
+          () async {
+        final backend = FakeBackend();
+        final store = X509CertStore.withBackend(backend);
+
+        final lookup = await store.containsCertificate(
+          storeName: X509StoreName.my,
+          certificateBase64: input,
+        );
+        final add = await store.addCertificate(
+          storeName: X509StoreName.my,
+          certificateBase64: input,
+          addType: X509AddType.addNew,
+        );
+
+        expect(lookup, isA<X509Failure>());
+        expect((lookup as X509Failure).code, X509ErrorCode.invalidFormat);
+        expect(lookup, add);
+        expect(backend.lookupCount, 0);
+        expect(backend.callCount, 0);
+      });
+    }
+
+    test('base64-encoded PEM reaches the backend as DER, with the store',
+        () async {
+      final backend = FakeBackend();
+      final pem = Pem.encodePem(Uint8List.fromList(certificateDer));
+      await X509CertStore.withBackend(backend).containsCertificate(
+        storeName: X509StoreName.root,
+        certificateBase64: base64.encode(utf8.encode(pem)),
+      );
+
+      expect(backend.lookupCount, 1);
+      expect(backend.callCount, 0);
+      expect(backend.lastDer, certificateDer);
+      expect(backend.lastStoreName, X509StoreName.root);
+    });
+
+    final outcomes = <String, X509Lookup>{
+      'present': const X509Present(),
+      'absent': const X509Absent(),
+      'a failure': const X509Failure(
+        code: X509ErrorCode.unknown,
+        msg: 'Security framework error: -34018',
+        nativeCode: -34018,
+      ),
+    };
+
+    for (final MapEntry(key: name, value: outcome) in outcomes.entries) {
+      test('$name is surfaced unchanged', () async {
+        final result = await X509CertStore.withBackend(
+          FakeBackend(lookup: outcome),
+        ).containsCertificate(
+          storeName: X509StoreName.my,
+          certificateBase64: certificateOneBase64,
+        );
+
+        expect(result, outcome);
+      });
+    }
+
+    test('a throwing backend becomes X509Failure, not an escaping exception',
+        () async {
+      final backend = FakeBackend(
+        throws: ArgumentError(
+          "Couldn't resolve native function 'CertFindCertificateInStore'",
+        ),
+      );
+      final result =
+          await X509CertStore.withBackend(backend).containsCertificate(
+        storeName: X509StoreName.my,
+        certificateBase64: certificateOneBase64,
+      );
+
+      expect((result as X509Failure).code, X509ErrorCode.unknown);
+      expect(result.msg, contains('CertFindCertificateInStore'));
+      expect(result.nativeCode, isNull);
+    });
+
+    test('an unsupported platform reports unknown, as addCertificate does',
+        () async {
+      final store = X509CertStore.withBackend(const UnsupportedBackend());
+      final lookup = await store.containsCertificate(
+        storeName: X509StoreName.my,
+        certificateBase64: certificateOneBase64,
+      );
+      final add = await store.addCertificate(
+        storeName: X509StoreName.my,
+        certificateBase64: certificateOneBase64,
+        addType: X509AddType.addNew,
+      );
+
+      expect((lookup as X509Failure).code, X509ErrorCode.unknown);
+      expect(lookup, add);
+    });
+
+    test('the three outcomes are told apart by an exhaustive switch', () {
+      String describe(X509Lookup lookup) => switch (lookup) {
+            X509Present() => 'present',
+            X509Absent() => 'absent',
+            X509Failure() => 'failure',
+          };
+
+      expect(outcomes.values.map(describe), ['present', 'absent', 'failure']);
+      expect(const X509Present(), isNot(const X509Absent()));
+    });
   });
 }
 

@@ -1,8 +1,9 @@
 # windows-store
 
 ## What it is
-Adding a certificate to a Windows system store through wincrypt over
-`dart:ffi`, and turning a Win32 failure into an **Error category**.
+Adding a certificate to a Windows system store, and looking one up there,
+through wincrypt over `dart:ffi`, and turning a Win32 failure into an
+**Error category**.
 
 ## Governing decisions
 - [ADR-0001](../../adr/0001-sealed-result-type-with-categorical-error-codes.md), amendment for v3.0.0 — the `DWORD` → `X509ErrorCode` mapping lives here.
@@ -81,8 +82,34 @@ From the source:
   binding the worker calls, left out of it, is resolved on first use and can
   erase the error it was meant to report (its doc-comment records the measurement).
 - `getLastError` is read immediately after each failing call.
-- Every handle and allocation is released in the `finally` of
-  `_addCertificateSync`.
+- Opening the store and creating the certificate context are shared by the
+  addition and the lookup (`_withStoreAndCertificate`); every handle and
+  allocation is released in its `finally`.
+- The lookup (`WindowsCertStore.containsCertificate`, #53) runs
+  `_containsCertificateSync` on a worker isolate, for every store and with no
+  Root confirmation watch: it calls nothing that raises one. It opens the
+  store the addition opens (`CertOpenSystemStoreA`, so the current user's
+  view), builds the context, and calls `CertFindCertificateInStore` once with
+  `CERT_FIND_EXISTING`. A context back is present (and freed); `NULL` with
+  `CRYPT_E_NOT_FOUND` is absent; any other error goes through
+  `failureFromWinError`.
+- `CERT_FIND_EXISTING` is "an exact match of the specified certificate
+  context" (learn.microsoft.com, `CertFindCertificateInStore`, read
+  2026-12-09); wincrypt.h gives only its value, `13 << 16`. Measured
+  (2026-12-09, local, Windows 11 10.0.26300): with `certificateOneBase64` in
+  `MY`, `certificateOneTwinBase64` (same issuer, subject and serial, another
+  key) was absent; with `CERT_FIND_SUBJECT_CERT` (issuer and serial) in its
+  place, the twin was present. A byte comparison of each candidate's
+  `pbCertEncoded` was written first and removed: no input reached it, since
+  turning it off left every test green.
+- The current user's `ROOT` view includes the local machine's Trusted Root
+  store (story 13 of #53). Microsoft Time Stamp Root Certificate Authority
+  2014 (thumbprint `0119E81BE9A14CD8E22F40AC118C687ECBA3F4D8`), listed under
+  `HKLM\SOFTWARE\Microsoft\SystemCertificates\ROOT\Certificates` and under
+  none of the user, user-policy, machine-policy or enterprise Root keys, was
+  present looked up in `root` and absent in `my` (probe through
+  `containsCertificate`, 2026-12-09, Windows 11 10.0.26300.9974). Whether
+  the current user's `MY` view includes the machine's `MY` was not measured.
 - The store name is `X509StoreName.getString` passed to
   `CertOpenSystemStoreA`; the disposition is `X509AddType.getCode`, passed to
   wincrypt unchanged. `setTrusted` is ignored.
@@ -101,10 +128,10 @@ From the source:
 Input: the DER is copied whole into a native buffer; no size bound.
 
 ## Code
-- `lib/src/windows/windows_cert_store.dart` — `WindowsCertStore.addCertificate`, `_addCertificateSync`, `failureFromWinError`, `_categoryFromWinError`.
+- `lib/src/windows/windows_cert_store.dart` — `WindowsCertStore.addCertificate`, `WindowsCertStore.containsCertificate`, `_addCertificateSync`, `_containsCertificateSync`, `_withStoreAndCertificate`, `failureFromWinError`, `_categoryFromWinError`.
 - `lib/src/windows/root_confirmation.dart` — `addWhileWatching`, `startRootConfirmationWatch`, `rootConfirmationBindings`.
 - `lib/src/windows/user32.dart` — `getForegroundWindow`, `getWindowThreadProcessId`, `findWindowExW`, `isWindowVisible`, `getWindow`, `setWindowLongPtrW`, `setWindowPos`, `wcDialog`.
-- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `getConsoleWindow` (used only by the watch), `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
+- `lib/src/windows/crypt32.dart` — `certOpenSystemStoreA`, `certCreateCertificateContext`, `certAddCertificateContextToStore`, `certFindCertificateInStore`, `certFreeCertificateContext`, `certCloseStore`, `getLastError`, `getCurrentProcessId`, `getConsoleWindow` (used only by the watch), `windowsBindings`, `ensureBindingsResolved`, `certEncodingTypes`, `certFindExisting`, `cryptENotFound`, `cryptEExists`, `errorCancelled`, `errorAccessDenied`.
 
 ## Reference behaviour
 - `wincrypt.h` (10.0.19041.0), the `CertAddCertificateContextToStore` comment block — what each `CERT_STORE_ADD_*` disposition does, including `CRYPT_E_EXISTS` for a not-newer `ADD_NEWER`. Binding.
