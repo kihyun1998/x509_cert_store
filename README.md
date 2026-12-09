@@ -124,7 +124,7 @@ switch (lookup) {
 }
 ```
 
-A certificate is present only when the store holds one with a byte-identical DER encoding: a renewed or regenerated certificate with the same subject, issuer or serial number is absent. Absent does not promise that `addCertificate` with `X509AddType.addNew` will add it: that call matches by issuer and serial number, so a certificate with the same issuer and serial number but another key is absent here and `alreadyExist` there. Invalid input fails as `invalidFormat` exactly as it does for `addCertificate`, before any store is touched.
+A certificate is present only when the store holds one with a byte-identical DER encoding: a renewed or regenerated certificate with the same subject, issuer or serial number is absent. Bytes after the certificate are ignored, as `addCertificate` ignores them, so the same value passed to both calls is present once added. Absent does not promise that `addCertificate` with `X509AddType.addNew` will add it: that call matches by issuer and serial number, so a certificate with the same issuer and serial number but another key is absent here and `alreadyExist` there. Invalid input fails as `invalidFormat` exactly as it does for `addCertificate`, before any store is touched.
 
 ## API Reference
 

@@ -97,7 +97,8 @@ class X509CertStore {
   /// certificate whose DER encoding is identical to this one, [X509Absent]
   /// when it does not, and [X509Failure] when the store could not be
   /// searched. A certificate with the same subject, issuer or serial number
-  /// but different bytes is absent. Presence says nothing about trust.
+  /// but different bytes is absent; bytes after the certificate are ignored,
+  /// as [addCertificate] ignores them. Presence says nothing about trust.
   ///
   /// The lookup adds nothing and raises no system UI, so it can run before
   /// [addCertificate] to learn whether adding is needed. Invalid input fails

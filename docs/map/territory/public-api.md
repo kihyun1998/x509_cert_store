@@ -23,7 +23,8 @@ From ADR-0001 and the source:
   `X509Failure` extends `X509Result` and implements `X509Lookup`, so a
   failure is one class with one set of categories for both calls, and
   absent never stands for "could not look". Present means a byte-identical
-  DER encoding is in the store; trust is not judged.
+  DER encoding is in the store, bytes after the certificate ignored on both
+  platforms (the #53 follow-up, 3c82d3b); trust is not judged.
 - `X509StoreName.getString` (`ROOT`/`MY`) is a wincrypt store name; only the
   Windows backend reads it. macOS reads the enum value itself, to choose a
   trust mechanism.
