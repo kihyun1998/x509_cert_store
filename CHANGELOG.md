@@ -1,4 +1,4 @@
-## Unreleased
+## 3.1.0
 
 ### Added
 - `X509CertStore.containsCertificate` looks up whether a store holds a certificate, without adding it and without raising any system dialog. It takes the same `storeName` and `certificateBase64` as `addCertificate` and returns a new sealed `X509Lookup`: `X509Present`, `X509Absent`, or the existing `X509Failure`, so "not installed" never hides "could not look". A certificate is present only when one with a byte-identical DER encoding is in the store; invalid input fails as `invalidFormat` exactly as `addCertificate` reports it. On Windows, `root` includes the local machine's Trusted Root store; on macOS, a certificate only in the System keychain is present. `addCertificate` is unchanged.

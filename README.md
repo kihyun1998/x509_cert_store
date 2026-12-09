@@ -31,7 +31,7 @@ Linux support coming soon!
 
 ```yaml
 dependencies:
-  x509_cert_store: ^3.0.0
+  x509_cert_store: ^3.1.0
 ```
 
 Or run:
