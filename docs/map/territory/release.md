@@ -21,7 +21,7 @@ version.
   exclusion removed (2026-10-23).
 - `README.md`, `CHANGELOG.md`, `MIGRATION.md`, `LICENSE` ship. Library
   doc-comments ship as the pub.dev API docs.
-- Before a release, run `pub-ready`.
+- Publishing is a tag push. `.github/workflows/publish.yml` runs dart-lang's reusable publish workflow (`dart-lang/setup-dart/.github/workflows/publish.yml@v1`) on a `v<version>` tag, in the `pub.dev` GitHub environment, whose required reviewer is the maintainer; pub.dev's admin page holds the matching tag pattern `v{{version}}` and requires that environment. pub.dev accepts an Actions publish only from a tag push (dart.dev, *Automated publishing*, read 2026-12-10). Before a release, run `pub-ready`; its hand-over is the tag push alone, since nobody runs `pub publish` by hand. The environment is the guard: any session with push access, Claude's included, can push a tag (maintainer, 2026-12-10).
 - `.github/dependabot.yml` raises the root's constraints with
   `increase-if-necessary`, one PR per dependency. The root commits no
   lockfile, so a PR opens only when a release falls outside the caret — at
@@ -37,6 +37,7 @@ version.
 ## Code
 - `pubspec.yaml`, `.pubignore`, `README.md`, `CHANGELOG.md`, `MIGRATION.md`, `LICENSE`.
 - `.github/dependabot.yml`.
+- `.github/workflows/publish.yml`.
 
 ## Reference behaviour
 **None.**
@@ -51,3 +52,4 @@ version.
 
 ## Known holes / open
 - `MIGRATION.md`'s 2.0.0 table still says the mapping "happens at the native layer"; a published migration guide is left as written.
+- Whether pub.dev rejects a tag whose version differs from `pubspec.yaml` is not stated in the docs; the reusable workflow publishes the pubspec version (dart.dev, read 2026-12-10).
